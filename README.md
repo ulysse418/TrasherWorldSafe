@@ -39,7 +39,7 @@ Les emotes custom demandent d'avoir accepté le contrat d'utilisation et de déc
 | `/tw inv gr` / `/tw inv g` | Inviter les joueurs TWS de ton groupe / ta guilde |
 | `/tw registre` | Changer ton registre de langue |
 | `/tw options` | Page dans Échap > Options > AddOns |
-| `/tw debug` | Messages de test (utile pour signaler un bogue) |
+| `/tw debug` | Messages de test (utile pour signaler un bug) |
 | `/tw reset` | Réinitialiser (contrat, emotes, jukebox ou tout) |
 
 Les contacts et les emotes sont **par personnage**, comme une liste d'amis.

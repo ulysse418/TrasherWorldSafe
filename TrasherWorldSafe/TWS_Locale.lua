@@ -6,6 +6,7 @@
 local ADDON, ns = ...
 
 local EN = {
+  ["Moi seul (rien ne part)"] = "Only me (nothing sent)",
   ["|cffff80ff*** Tous les sons du jukebox sont débloqués. Tricheur. ***|r"] = "|cffff80ff*** All jukebox sounds unlocked. Cheater. ***|r",
   ["|cffff80ffSons remis aux paliers normaux. Retour à la chasse !|r"] = "|cffff80ffSounds back to normal tiers. Back to the hunt!|r",
   ["|cffffd100Plusieurs témoins jugent tes étiquettes trop basses : le questionnaire sur les registres reviendra chaque semaine jusqu'au prochain sans-faute.|r"] = "|cffffd100Several witnesses find your labels too low: the language level quiz will come back every week until your next perfect score.|r",

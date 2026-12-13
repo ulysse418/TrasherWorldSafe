@@ -33,7 +33,7 @@ local WITNESS_PER_HOUR = 3   -- fenêtres de témoin max par heure (anti-fatigue
 
 -- ---------- Contrat ----------
 local CONTRACT_FR = [[
-|cffff8800CONTRAT D'UTILISATION — TrasherWorldSafe (v4)|r
+|cffff8800CONTRAT D'UTILISATION — TrasherWorldSafe (vX)|r
 
 |cffffd1001. Ce que c'est.|r Des emotes et des sons pour tout le monde, et un espace d'humour cru entre adultes consentants. Ce n'est pas un free-for-all, et ce n'est pas une place pour se faire choquer contre son gré.
 |cffffd1002. Âge.|r Les emotes custom (texte écrit par les joueurs) demandent de déclarer avoir 18 ans ou plus, peu importe leur registre, parce que personne ne peut garantir qu'une étiquette est honnête. C'est une déclaration sur l'honneur.
@@ -46,7 +46,7 @@ local CONTRACT_FR = [[
 ]]
 
 local CONTRACT_EN = [[
-|cffff8800TERMS OF USE — TrasherWorldSafe (v4)|r
+|cffff8800TERMS OF USE — TrasherWorldSafe (vX)|r
 
 |cffffd1001. What it is.|r Emotes and sounds for everyone, and a space for crude humor between consenting adults. Not a free-for-all, and not a place to get shocked against your will.
 |cffffd1002. Age.|r Custom emotes (text written by players) require declaring that you are 18 or older, whatever their level, because nobody can guarantee a label is honest. It's a declaration on your honor.
@@ -57,10 +57,13 @@ local CONTRACT_EN = [[
 |cffffd1007. Blizzard's rules still apply.|r This addon doesn't protect anyone from penalties for harassment, hate speech or prohibited content, and doesn't take away anyone's right to report.
 |cffffd1008. Responsibility.|r By accepting, you know what you're signing up for. To err is human: a mislabeled emote happens, and disagreements are first settled between the people involved. Harassment, however, is forbidden.
 ]]
+-- Le numéro affiché dans le titre suit toujours CONTRACT_VERSION
+CONTRACT_FR = CONTRACT_FR:gsub("%(vX%)", "(v" .. CONTRACT_VERSION .. ")")
+CONTRACT_EN = CONTRACT_EN:gsub("%(vX%)", "(v" .. CONTRACT_VERSION .. ")")
 
 local me
 local last, lastPublic, lastGame = 0, -PUBLIC_DELAY, -3600
-local lastFrom, invites = {}, {}
+local lastFrom, lastShownFrom, invites = {}, {}, {}
 local idCounter = 0
 
 -- ---------- Réglages ----------
@@ -433,15 +436,17 @@ local function Muted(k)
 end
 ns.Muted = Muted
 
-local function Block(k, name, auto)
+local function Block(k, name, auto, quiet)
   local s = S()
   if auto then
     s.muted = s.muted or {}
     s.muted[k] = time() + AUTO_BLOCK_TIME
-    Print("|cffff4040" .. name .. L[" est ignoré 5 minutes (spam). "] ..
-      L["/tw unblock "] .. name .. L[" pour annuler.|r"])
+    local msg = name .. L[" est ignoré 5 minutes (spam). "] .. L["/tw unblock "] .. name .. L[" pour annuler.|r"]
+    if quiet then Log("warn", msg) else Print("|cffff4040" .. msg) end
     C_Timer.After(AUTO_BLOCK_TIME + 1, function()
-      if not Muted(k) and s.friends[k] then Print(name .. L[" n'est plus ignoré."]) end
+      if not Muted(k) and s.friends[k] then
+        if quiet then Log("info", name .. L[" n'est plus ignoré."]) else Print(name .. L[" n'est plus ignoré."]) end
+      end
     end)
     return
   end
@@ -734,8 +739,10 @@ local function Fire(e, doEmote, doSound)
 
   -- Emotes du jeu (/rire, /poulet, /lick...) : visibles par tous, contenu
   -- connu et inoffensif. Leur propre limite, plus courte (60 s par défaut).
-  local token = doEmote and ns.ResolveEmote(e.emote) or nil
-  if doEmote and e.emote and e.emote ~= "" and not token then
+  -- « Moi seul » s'applique à toute l'action : l'emote du jeu, publique par
+  -- nature, ne part pas non plus
+  local token = doEmote and e.vis ~= "moi" and ns.ResolveEmote(e.emote) or nil
+  if doEmote and e.vis ~= "moi" and e.emote and e.emote ~= "" and not token then
     Log("err", L["emote du jeu inconnue : « "] .. e.emote .. L[" ». Vérifie-la dans /tw emotes."], "emote_" .. e.emote)
   end
   if token then
@@ -906,6 +913,22 @@ local function OnSpell(spellID)
 end
 
 -- ---------- Réception ----------
+-- Le message vient-il de ta portée ? Même instance obligatoire. Coordonnées :
+-- dans le monde ouvert, elles sont toujours disponibles, donc un message sans
+-- coordonnées y est refusé ; en instance (donjon, raid, champ de bataille),
+-- Blizzard les cache aux addons, alors on accepte sur la seule instance.
+local function InRange(inst, x, y)
+  local mi, mx, my = MyPos()
+  if tostring(mi or 0) ~= inst then return false end
+  local tx, ty = tonumber(x), tonumber(y)
+  if tx and ty and mx and my then
+    local dx, dy = tx - mx, ty - my
+    return dx * dx + dy * dy <= S().range * S().range
+  end
+  local ok, inInst = pcall(IsInInstance)
+  return ok and inInst and true or false
+end
+
 local function OnEmote(k, sender, id, lvl, inst, x, y, text, sound)
   local s = S()
   local name = Short(sender)
@@ -917,24 +940,27 @@ local function OnEmote(k, sender, id, lvl, inst, x, y, text, sound)
   local now = GetTime()
 
   -- Provenance d'abord : une emote d'une autre instance ou hors de portée est
-  -- ignorée sans compter pour l'anti-spam (elle ne t'est jamais affichée).
-  local mi, mx, my = MyPos()
-  if tostring(mi or 0) ~= inst then return end
-  if x ~= "" and mx then
-    local dx, dy = tonumber(x) - mx, tonumber(y) - my
-    if dx * dx + dy * dy > s.range * s.range then return end
-  end
-
-  -- Anti-spam : deux emotes reçues (et affichables) en moins de 10 s
-  if lastFrom[k] and now - lastFrom[k] < SPAM_WINDOW then Block(k, name, true) return end
-  lastFrom[k] = now
-
-  if s.reconsent[k] then s.reconsent[k] = nil; ConsentWhisper(sender) end
+  -- ignorée sans compter pour l'anti-spam (elle n'est jamais arrivée jusqu'à toi).
+  if not InRange(inst, x, y) then return end
 
   lvl = math.min(math.max(tonumber(lvl) or 3, 0), 3)
   local detected = Detect(raw)
   local eff, suspicious = Effective(lvl, detected)
   local shown = not s.off and Allowed(eff)
+
+  -- Anti-spam : c'est le RYTHME d'envoi qui compte, pas ce que tu affiches.
+  -- Un addon normal ne peut pas envoyer deux emotes en moins de 20 s, donc deux
+  -- emotes en moins de 10 s viennent d'un addon modifié, même si ton registre
+  -- ou ton option les masque. Dans ce cas, la pause se fait en silence (tu n'as
+  -- rien vu, pas besoin d'un message qui parle de spam invisible).
+  if lastFrom[k] and now - lastFrom[k] < SPAM_WINDOW then
+    Block(k, name, true, not (shown or lastShownFrom[k]))
+    return
+  end
+  lastFrom[k] = now
+  lastShownFrom[k] = shown
+
+  if s.reconsent[k] then s.reconsent[k] = nil; ConsentWhisper(sender) end
 
   table.insert(s.recvLog, {
     id = id, t = time(), from = name, lvl = lvl, text = text,
@@ -970,12 +996,7 @@ local function OnSound(msg, sender)
   if lastSoundFrom[k] and now - lastSoundFrom[k] < 10 then return end
   local id, inst, x, y = msg:match("^SND|(%-?%d+)|(.-)|(.-)|(.-)$")
   if not id then return end
-  local mi, mx, my = MyPos()
-  if tostring(mi or 0) ~= inst then return end
-  if x ~= "" and mx then
-    local dx, dy = tonumber(x) - mx, tonumber(y) - my
-    if dx * dx + dy * dy > s.range * s.range then return end
-  end
+  if not InRange(inst, x, y) then return end
   lastSoundFrom[k] = now
   if ns.KnownSound and ns.KnownSound(id) then
     ns.PlayTWSSound(id)

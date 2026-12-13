@@ -415,7 +415,7 @@ end
 -- Qui voit l'emote custom (et entend le son) : toi seul, tes contacts du
 -- groupe, ou tous tes contacts proches (par défaut)
 local VIS = { "moi", "groupe", "contacts" }
-local VIS_NAMES = { moi = L["Visible : moi seul"], groupe = L["Visible : contacts du groupe"], contacts = L["Visible : mes contacts"] }
+local VIS_NAMES = { moi = L["Moi seul (rien ne part)"], groupe = L["Visible : contacts du groupe"], contacts = L["Visible : mes contacts"] }
 local VIS_SHORT = { moi = "moi", groupe = "groupe", contacts = "contacts" }
 local visDrop, visList
 local function SetVis(v)

@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: TrasherWorldSafe
 ## Notes: Gestionnaire d'emotes liées aux attaques. Emotes custom en canal privé entre joueurs consentants.
-## Version: 14.1
+## Version: 14.2
 ## SavedVariables: TWS_Settings
 ## SavedVariablesPerCharacter: TWS_Char
 TWS_Locale.lua

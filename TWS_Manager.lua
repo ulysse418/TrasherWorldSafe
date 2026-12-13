@@ -415,7 +415,7 @@ end
 -- Qui voit l'emote custom (et entend le son) : toi seul, tes contacts du
 -- groupe, ou tous tes contacts proches (par défaut)
 local VIS = { "moi", "groupe", "contacts" }
-local VIS_NAMES = { moi = L["Visible : moi seul"], groupe = L["Visible : contacts du groupe"], contacts = L["Visible : mes contacts"] }
+local VIS_NAMES = { moi = L["Moi seul (rien ne part)"], groupe = L["Visible : contacts du groupe"], contacts = L["Visible : mes contacts"] }
 local VIS_SHORT = { moi = "moi", groupe = "groupe", contacts = "contacts" }
 local visDrop, visList
 local function SetVis(v)
@@ -559,7 +559,7 @@ local function BuildEditor()
   Label(E, L["Pour changer une emote existante : clique « Modifier » sur sa ligne."], 60, -246, "GameFontDisableSmall")
   Label(E, L["Emote custom, visible par tes contacts TWS (commence par /crie ou /dire pour la bulle) :"], 22, -292, "GameFontHighlightSmall")
   ebTrash = EB(E, 390, 18, -306, 200)
-  Label(E, L["Emote du jeu, visible par tous (optionnel : rire, lick, poulet... pas /crie) :"], 22, -368, "GameFontHighlightSmall")
+  Label(E, L["Emote du jeu, visible par tous (rire, lick... les emotes animées ne partent pas en combat) :"], 22, -368, "GameFontHighlightSmall")
   ebEmote = EB(E, 110, 18, -382, 20)
   Label(E, L["Fréquence :"], 22, -346, "GameFontHighlightSmall")
   -- Bouton qui ouvre la liste des choix, un sous l'autre

@@ -146,6 +146,7 @@ end
 local function TierKills(t) return (ns.KILL_TIERS[t + 1] or ns.KILL_TIERS[#ns.KILL_TIERS]).kills end
 
 local function IsUnlocked(c, snd)
+  if S().allSounds then return true end
   local t = SoundTier(c, snd)
   if t == 0 then return true end
   return (ns.KillCount and ns.KillCount(c.name) or 0) >= TierKills(t)
@@ -331,8 +332,37 @@ local function RefreshJ()
     or L["Clique sur une créature pour écouter tous ses sons."])
 end
 
+-- Petit secret : une suite de touches tapée pendant que le jukebox est ouvert
+-- (les touches continuent de fonctionner normalement dans le jeu)
+local seq, SECRET = {}, 7959
+local function Sig(t)
+  local h = 0
+  for i, k in ipairs(t) do
+    for j = 1, #k do h = (h * 31 + k:byte(j) * i) % 9973 end
+  end
+  return h
+end
+local function OnKey(_, key)
+  seq[#seq + 1] = key
+  if #seq > 10 then table.remove(seq, 1) end
+  if #seq == 10 and Sig(seq) == SECRET then
+    wipe(seq)
+    local st = S()
+    st.allSounds = not st.allSounds
+    if PlaySound then pcall(PlaySound, SOUNDKIT and SOUNDKIT.LEVELUP or 888) end
+    Print(st.allSounds and L["|cffff80ff*** Tous les sons du jukebox sont débloqués. Tricheur. ***|r"]
+      or L["|cffff80ffSons remis aux paliers normaux. Retour à la chasse !|r"])
+    if ns.RefreshJukebox then ns.RefreshJukebox() end
+  end
+end
+
 local function BuildJ()
   J = Window("TWSJukebox", 400, SHOW_MY_SOUNDS and 440 or 380)
+  if not (InCombatLockdown and InCombatLockdown()) then
+    pcall(J.EnableKeyboard, J, true)
+    pcall(J.SetPropagateKeyboardInput, J, true)
+    J:SetScript("OnKeyDown", OnKey)
+  end
   J:SetPoint("CENTER", 120, 0)
   J:SetScript("OnHide", function()
     pickCallback = nil

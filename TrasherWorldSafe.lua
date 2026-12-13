@@ -33,7 +33,7 @@ local WITNESS_PER_HOUR = 3   -- fenêtres de témoin max par heure (anti-fatigue
 
 -- ---------- Contrat ----------
 local CONTRACT_FR = [[
-|cffff8800CONTRAT D'UTILISATION — TrasherWorldSafe (v4)|r
+|cffff8800CONTRAT D'UTILISATION — TrasherWorldSafe (vX)|r
 
 |cffffd1001. Ce que c'est.|r Des emotes et des sons pour tout le monde, et un espace d'humour cru entre adultes consentants. Ce n'est pas un free-for-all, et ce n'est pas une place pour se faire choquer contre son gré.
 |cffffd1002. Âge.|r Les emotes custom (texte écrit par les joueurs) demandent de déclarer avoir 18 ans ou plus, peu importe leur registre, parce que personne ne peut garantir qu'une étiquette est honnête. C'est une déclaration sur l'honneur.
@@ -46,7 +46,7 @@ local CONTRACT_FR = [[
 ]]
 
 local CONTRACT_EN = [[
-|cffff8800TERMS OF USE — TrasherWorldSafe (v4)|r
+|cffff8800TERMS OF USE — TrasherWorldSafe (vX)|r
 
 |cffffd1001. What it is.|r Emotes and sounds for everyone, and a space for crude humor between consenting adults. Not a free-for-all, and not a place to get shocked against your will.
 |cffffd1002. Age.|r Custom emotes (text written by players) require declaring that you are 18 or older, whatever their level, because nobody can guarantee a label is honest. It's a declaration on your honor.
@@ -57,10 +57,13 @@ local CONTRACT_EN = [[
 |cffffd1007. Blizzard's rules still apply.|r This addon doesn't protect anyone from penalties for harassment, hate speech or prohibited content, and doesn't take away anyone's right to report.
 |cffffd1008. Responsibility.|r By accepting, you know what you're signing up for. To err is human: a mislabeled emote happens, and disagreements are first settled between the people involved. Harassment, however, is forbidden.
 ]]
+-- Le numéro affiché dans le titre suit toujours CONTRACT_VERSION
+CONTRACT_FR = CONTRACT_FR:gsub("%(vX%)", "(v" .. CONTRACT_VERSION .. ")")
+CONTRACT_EN = CONTRACT_EN:gsub("%(vX%)", "(v" .. CONTRACT_VERSION .. ")")
 
 local me
 local last, lastPublic, lastGame = 0, -PUBLIC_DELAY, -3600
-local lastFrom, invites = {}, {}
+local lastFrom, lastShownFrom, invites = {}, {}, {}
 local idCounter = 0
 
 -- ---------- Réglages ----------
@@ -283,6 +286,16 @@ local function Style(text)
   return "emote", text
 end
 
+-- Texte venu d'un autre joueur : on neutralise les codes de mise en forme
+-- de WoW (|c couleur, |H lien, |T image, |A atlas, |K...) en doublant les
+-- barres verticales (« || » s'affiche comme une simple barre), et on retire
+-- les sauts de ligne et caractères de contrôle (faux messages sur deux lignes).
+local function Safe(t)
+  if type(t) ~= "string" then return "" end
+  return (t:gsub("%c", " "):gsub("|", "||"))
+end
+ns.Safe = Safe
+
 local function Show(name, text, k, isPreview)
   local warn = (k and WarnCount(k) > 0) and L["|cffff4040(!)|r "] or ""
   local style, body = Style(text)
@@ -387,7 +400,12 @@ local function OpenContract()
       Print(L["contrat accepté pour "] .. CONTRACT_DAYS .. L[" jours."])
       -- Explication + questionnaire + choix du registre, à chaque acceptation
       -- du contrat (premier lancement, aux 7 jours, nouveau contrat)
-      if ns.OpenQuiz then ns.OpenQuiz() elseif ns.OpenQuestionnaire then ns.OpenQuestionnaire() end
+      -- Le questionnaire revient chaque semaine jusqu'à un sans-faute ; ensuite
+      -- on laisse le joueur tranquille (sauf étiquettes trompeuses confirmées)
+      if s.quizPassed then
+        if not s.tier and ns.OpenQuestionnaire then ns.OpenQuestionnaire() end
+      elseif ns.OpenQuiz then ns.OpenQuiz()
+      elseif ns.OpenQuestionnaire then ns.OpenQuestionnaire() end
     end)
 
     local no = CreateFrame("Button", nil, contract, "UIPanelButtonTemplate")
@@ -406,17 +424,37 @@ local function OpenContract()
 end
 
 -- ---------- Blocage ----------
-local function Block(k, name, auto)
+-- Blocage automatique (spam) : temporaire, 5 minutes, et le joueur reste
+-- ton contact. Blocage manuel (/tw block) : permanent, retire le contact.
+local AUTO_BLOCK_TIME = 300
+local function Muted(k)
   local s = S()
+  local u = s.muted and s.muted[k]
+  if not u then return false end
+  if time() >= u then s.muted[k] = nil return false end
+  return true
+end
+ns.Muted = Muted
+
+local function Block(k, name, auto, quiet)
+  local s = S()
+  if auto then
+    s.muted = s.muted or {}
+    s.muted[k] = time() + AUTO_BLOCK_TIME
+    local msg = name .. L[" est ignoré 5 minutes (spam). "] .. L["/tw unblock "] .. name .. L[" pour annuler.|r"]
+    if quiet then Log("warn", msg) else Print("|cffff4040" .. msg) end
+    C_Timer.After(AUTO_BLOCK_TIME + 1, function()
+      if not Muted(k) and s.friends[k] then
+        if quiet then Log("info", name .. L[" n'est plus ignoré."]) else Print(name .. L[" n'est plus ignoré."]) end
+      end
+    end)
+    return
+  end
   s.block[k] = name
   s.friends[k] = nil
   s.pending[k] = nil
-  if auto then
-    Print("|cffff4040" .. name .. L[" a été bloqué automatiquement (spam). "] ..
-      L["/tw unblock "] .. name .. L[" pour le débloquer.|r"])
-  else
-    Print(name .. L[" bloqué."])
-  end
+  if s.muted then s.muted[k] = nil end
+  Print(name .. L[" bloqué."])
 end
 
 -- ---------- Connexions en ligne ----------
@@ -503,7 +541,7 @@ local function AskAbout(name)
     if count >= WARN_WITNESSES then
       Print(L["|cffff4040(!) "] .. q.name .. " : " .. total .. L[" étiquette(s) trompeuse(s) confirmée(s) par "] ..
         count .. L[" témoins différents (30 derniers jours).|r Ce n'est qu'une information, c'est toi qui décides."])
-      if reply then Print(L["Réponse de "] .. q.name .. " : « " .. reply .. " »") end
+      if reply then Print(L["Réponse de "] .. q.name .. " : « " .. Safe(reply) .. " »") end
     elseif count == 1 then
       Print(q.name .. L[" : un seul témoin a signalé quelque chose. Pas assez pour un avertissement."])
     end
@@ -701,14 +739,30 @@ local function Fire(e, doEmote, doSound)
 
   -- Emotes du jeu (/rire, /poulet, /lick...) : visibles par tous, contenu
   -- connu et inoffensif. Leur propre limite, plus courte (60 s par défaut).
-  local token = doEmote and ns.ResolveEmote(e.emote) or nil
-  if doEmote and e.emote and e.emote ~= "" and not token then
+  -- « Moi seul » s'applique à toute l'action : l'emote du jeu, publique par
+  -- nature, ne part pas non plus
+  local token = doEmote and e.vis ~= "moi" and ns.ResolveEmote(e.emote) or nil
+  if doEmote and e.vis ~= "moi" and e.emote and e.emote ~= "" and not token then
     Log("err", L["emote du jeu inconnue : « "] .. e.emote .. L[" ». Vérifie-la dans /tw emotes."], "emote_" .. e.emote)
+  end
+  -- Certaines emotes du jeu (celles avec animation, comme /rire) sont bloquées
+  -- par Blizzard quand un addon les lance en combat ; d'autres (/lick) passent.
+  -- L'addon apprend lesquelles : une emote bloquée une fois n'est plus essayée
+  -- dans la même situation (en combat, ou partout).
+  local st = S()
+  local inCombat = InCombatLockdown and InCombatLockdown() or false
+  if token and st.gameEmoteOff then
+    token = nil
+  elseif token and ((st.emoteBlockedAll or {})[token] or (inCombat and (st.emoteBlockedCombat or {})[token])) then
+    Log("info", L["emote du jeu « "] .. token:lower() .. L[" » non lancée : Blizzard la bloque"] ..
+      (inCombat and L[" en combat"] or "") .. ".")
+    token = nil
   end
   if token then
     local gd = S().gameDelay or 60
     if now - lastGame >= gd then
       lastGame = now
+      ns.lastEmoteTry = { token = token, t = GetTime(), combat = inCombat, trigger = ns.fireLabel }
       DoEmote(token)
     else
       Log("info", L["emote du jeu retenue (limite de "] .. gd .. L[" s, encore "] ..
@@ -852,14 +906,16 @@ local function Trigger(key, label)
       L[" sont en attente"])
     return
   end
-  if doEmote then last = now end
+  if doEmote then last = now S().lastEmoteAt = now end
   if doSound then lastSound = now end
   if not Active() and doEmote then Debug(label .. L[" : contrat non accepté, seule l'emote du jeu peut partir"], "warn") end
   stats.fired[label] = (stats.fired[label] or 0) + 1
   Debug(label .. L[" : emote "] .. idx .. L[" déclenchée"] ..
     ((hasEmote and not doEmote) and L[" (son seulement, emote en attente)"] or "") ..
     ((hasSound and not doSound) and L[" (sans le son, son en attente)"] or ""), "ok")
+  ns.fireLabel = label
   Fire(e, doEmote, doSound)
+  ns.fireLabel = nil
 end
 ns.Trigger, ns.Debug = Trigger, Debug
 
@@ -873,29 +929,54 @@ local function OnSpell(spellID)
 end
 
 -- ---------- Réception ----------
+-- Le message vient-il de ta portée ? Même instance obligatoire. Coordonnées :
+-- dans le monde ouvert, elles sont toujours disponibles, donc un message sans
+-- coordonnées y est refusé ; en instance (donjon, raid, champ de bataille),
+-- Blizzard les cache aux addons, alors on accepte sur la seule instance.
+local function InRange(inst, x, y)
+  local mi, mx, my = MyPos()
+  if tostring(mi or 0) ~= inst then return false end
+  local tx, ty = tonumber(x), tonumber(y)
+  if tx and ty and mx and my then
+    local dx, dy = tx - mx, ty - my
+    return dx * dx + dy * dy <= S().range * S().range
+  end
+  local ok, inInst = pcall(IsInInstance)
+  return ok and inInst and true or false
+end
+
 local function OnEmote(k, sender, id, lvl, inst, x, y, text, sound)
   local s = S()
   local name = Short(sender)
   if not Adult() then return end   -- pas de déclaration 18+ : aucune emote custom
   if not s.friends[k] then return end
+  if Muted(k) then return end
+  local raw = text or ""
+  text = Safe(raw)
   local now = GetTime()
 
-  if lastFrom[k] and now - lastFrom[k] < SPAM_WINDOW then Block(k, name, true) return end
-  lastFrom[k] = now
-
-  if s.reconsent[k] then s.reconsent[k] = nil; ConsentWhisper(sender) end
-
-  local mi, mx, my = MyPos()
-  if tostring(mi or 0) ~= inst then return end
-  if x ~= "" and mx then
-    local dx, dy = tonumber(x) - mx, tonumber(y) - my
-    if dx * dx + dy * dy > s.range * s.range then return end
-  end
+  -- Provenance d'abord : une emote d'une autre instance ou hors de portée est
+  -- ignorée sans compter pour l'anti-spam (elle n'est jamais arrivée jusqu'à toi).
+  if not InRange(inst, x, y) then return end
 
   lvl = math.min(math.max(tonumber(lvl) or 3, 0), 3)
-  local detected = Detect(text)
+  local detected = Detect(raw)
   local eff, suspicious = Effective(lvl, detected)
   local shown = not s.off and Allowed(eff)
+
+  -- Anti-spam : c'est le RYTHME d'envoi qui compte, pas ce que tu affiches.
+  -- Un addon normal ne peut pas envoyer deux emotes en moins de 20 s, donc deux
+  -- emotes en moins de 10 s viennent d'un addon modifié, même si ton registre
+  -- ou ton option les masque. Dans ce cas, la pause se fait en silence (tu n'as
+  -- rien vu, pas besoin d'un message qui parle de spam invisible).
+  if lastFrom[k] and now - lastFrom[k] < SPAM_WINDOW then
+    Block(k, name, true, not (shown or lastShownFrom[k]))
+    return
+  end
+  lastFrom[k] = now
+  lastShownFrom[k] = shown
+
+  if s.reconsent[k] then s.reconsent[k] = nil; ConsentWhisper(sender) end
 
   table.insert(s.recvLog, {
     id = id, t = time(), from = name, lvl = lvl, text = text,
@@ -925,18 +1006,13 @@ local function OnSound(msg, sender)
   local k = Key(sender)
   -- Il faut au minimum avoir accepté le contrat pour entendre les sons des autres
   if not Active() then return end
-  if Short(sender) == me or s.block[k] or s.soundOff then return end
+  if Short(sender) == me or s.block[k] or Muted(k) or s.soundOff then return end
   local now = GetTime()
   -- Un son par joueur aux 10 s : ignore les doublons (groupe + guilde) et le spam
   if lastSoundFrom[k] and now - lastSoundFrom[k] < 10 then return end
   local id, inst, x, y = msg:match("^SND|(%-?%d+)|(.-)|(.-)|(.-)$")
   if not id then return end
-  local mi, mx, my = MyPos()
-  if tostring(mi or 0) ~= inst then return end
-  if x ~= "" and mx then
-    local dx, dy = tonumber(x) - mx, tonumber(y) - my
-    if dx * dx + dy * dy > s.range * s.range then return end
-  end
+  if not InRange(inst, x, y) then return end
   lastSoundFrom[k] = now
   if ns.KnownSound and ns.KnownSound(id) then
     ns.PlayTWSSound(id)
@@ -1126,6 +1202,17 @@ local function OnAddonMessage(msg, sender)
       L[" » (tu l'avais étiquetée « "] .. s.flagsOnMe[id].declared .. " »).|r")
     if not sent then Print(L["|cffffd100Cette emote n'existe pas dans ton log : incident marqué « contesté ».|r"]) end
     Print(L["Tu peux répondre : /tw reponse "] .. id .. L[" ton explication"])
+    -- Deux témoins différents ou plus (30 jours) jugent tes étiquettes trop
+    -- basses : le questionnaire hebdomadaire revient jusqu'au prochain sans-faute
+    if s.quizPassed then
+      local by, since = {}, time() - 30 * 86400
+      for _, f in pairs(s.flagsOnMe) do if f.t >= since and f.by then by[f.by] = true end end
+      local nb = 0 for _ in pairs(by) do nb = nb + 1 end
+      if nb >= 2 then
+        s.quizPassed = nil
+        Print(L["|cffffd100Plusieurs témoins jugent tes étiquettes trop basses : le questionnaire sur les registres reviendra chaque semaine jusqu'au prochain sans-faute.|r"])
+      end
+    end
 
   elseif msg:sub(1, 2) == "A|" then
     -- L'envoyeur répond à ton classement (droit de réponse)
@@ -1133,7 +1220,7 @@ local function OnAddonMessage(msg, sender)
     local list = id and s.incidents[k]
     if list then
       for _, inc in ipairs(list) do
-        if inc.id == id then inc.reply = reply:sub(1, 150); Print(name .. L[" a répondu à ton classement : « "] .. inc.reply .. " »") end
+        if inc.id == id then inc.reply = reply:sub(1, 150); Print(name .. L[" a répondu à ton classement : « "] .. Safe(inc.reply) .. " »") end
       end
     end
 
@@ -1161,7 +1248,11 @@ f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
   if event == "PLAYER_LOGIN" then
     me = UnitName("player")
     PruneAll()
+    C_Timer.After(10, function() if ns.AskBugReport then ns.AskBugReport() end end)
     local s = S()
+    -- Le délai entre deux emotes survit à un /reload (GetTime continue de
+    -- compter) : un /reload ne permet pas d'envoyer deux emotes coup sur coup
+    if s.lastEmoteAt and s.lastEmoteAt <= GetTime() then last = s.lastEmoteAt end
     -- Passage à l'échelle unique (v6) : on enlève les catégories
     if (s.schema or 0) < 6 then
       s.witnessQueue = {}
@@ -1224,8 +1315,35 @@ diag:SetScript("OnEvent", function(_, event, addon, func)
       combat = InCombatLockdown() and true or nil,
       instance = select(2, IsInInstance()) }
     stats.blocked = stats.blocked + 1
+    ns.sessionErrors = ns.sessionErrors or {}
+    if #ns.sessionErrors < 50 then
+      table.insert(ns.sessionErrors, s.lastBlocked.t .. " " .. event .. " " .. tostring(func) ..
+        (s.lastBlocked.combat and " (combat)" or "") .. " " .. tostring(s.lastBlocked.instance or "none"))
+    end
+    -- Emote du jeu bloquée : on retient laquelle et dans quelle situation,
+    -- pour ne plus l'essayer (sinon une erreur à chaque déclencheur)
+    local try = ns.lastEmoteTry
+    if tostring(func):find("Emote") and try and GetTime() - try.t < 2 then
+      ns.lastEmoteTry = nil
+      -- Journal pour le rapport de fin de session (et le fichier de sauvegarde)
+      local where = try.combat and "combat" or "partout"
+      local _, zoneType = IsInInstance()
+      ns.sessionBlocked = ns.sessionBlocked or {}
+      table.insert(ns.sessionBlocked, { token = try.token, where = where, trigger = try.trigger,
+        zone = tostring(zoneType or "none"), t = date("%Y-%m-%d %H:%M") })
+      if try.combat then
+        s.emoteBlockedCombat = s.emoteBlockedCombat or {}
+        s.emoteBlockedCombat[try.token] = true
+        Print(L["|cffffd100L'emote du jeu « "] .. try.token:lower() .. L[" » est bloquée par Blizzard en combat : TWS ne l'essaiera plus en combat. Pour réagir à une esquive, utilise plutôt un son (ex. le rire de ta race dans le jukebox).|r"])
+      else
+        s.emoteBlockedAll = s.emoteBlockedAll or {}
+        s.emoteBlockedAll[try.token] = true
+        Print(L["|cffffd100L'emote du jeu « "] .. try.token:lower() .. L[" » est bloquée par Blizzard même hors combat : TWS ne l'essaiera plus. Mets-la directement dans ta macro.|r"])
+      end
+      return
+    end
     Print(L["|cffff4040action bloquée par Blizzard|r : "] .. event .. L[" → fonction « "] .. tostring(func) ..
-      " » (" .. (InCombatLockdown() and L["en combat"] or L["hors combat"]) .. ", " .. tostring(select(2, IsInInstance())) ..
+      " » (" .. (InCombatLockdown() and L["en combat"] or L["hors combat"]) .. ", " .. tostring((select(2, IsInInstance()))) ..
       L["). Envoie cette ligne au développeur."])
   end
 end)
@@ -1247,7 +1365,7 @@ SlashCmdList["TRASHERWS"] = function(arg)
   -- Commandes en anglais
   local EN_CMD = { sounds = "sons", level = "registre", report = "rapport", reply = "reponse",
     quiz = "questionnaire", game = "jeu", sound = "son", bubbles = "bulles", banner = "banniere",
-    check = "verif", sounddelay = "sondelai", play = "jouer", info = "infos" }
+    check = "verif", sounddelay = "sondelai", play = "jouer", info = "infos", autoreport = "rapportauto" }
   cmd = EN_CMD[cmd] or cmd
   if cmd == "reset" then
     local r = rest:lower()
@@ -1353,6 +1471,7 @@ SlashCmdList["TRASHERWS"] = function(arg)
     Block(k, name, false)
   elseif cmd == "unblock" and k then
     s.block[k] = nil
+    if s.muted then s.muted[k] = nil end
     lastFrom[k] = nil
     invites[k] = nil
     Print(name .. L[" débloqué. Il faudra se réinviter pour redevenir contacts TWS."])
@@ -1417,6 +1536,39 @@ SlashCmdList["TRASHERWS"] = function(arg)
   elseif cmd == "sondelai" and tonumber(name) then
     s.soundDelay = math.max(10, tonumber(name))
     Print(L["sons : maximum un aux "] .. s.soundDelay .. L[" s (séparé des emotes)."])
+  elseif cmd == "jeu" and name == "on" then
+    s.gameEmoteOff, s.emoteBlockedCombat, s.emoteBlockedAll = nil, nil, nil
+    Print(L["TWS oublie les emotes du jeu bloquées et va toutes les réessayer."])
+  elseif cmd == "jeu" and (name == "bloquees" or name == "bloquées" or name == "blocked") then
+    -- Liste des emotes du jeu apprises comme bloquées, avec une ligne prête à
+    -- copier pour les pré-remplir dans une future version
+    local function keys(t)
+      local r = {}
+      for k in pairs(t or {}) do r[#r + 1] = k end
+      table.sort(r)
+      return r
+    end
+    local c, a = keys(s.emoteBlockedCombat), keys(s.emoteBlockedAll)
+    if #c == 0 and #a == 0 then
+      Print(L["aucune emote du jeu bloquée apprise pour l'instant."])
+    else
+      local low = function(t) local r = {} for i, k in ipairs(t) do r[i] = k:lower() end return table.concat(r, ", ") end
+      Print(L["bloquées en combat ("] .. #c .. ") : " .. (#c > 0 and low(c) or "-"))
+      Print(L["bloquées partout ("] .. #a .. ") : " .. (#a > 0 and low(a) or "-"))
+      local q = function(t) local r = {} for i, k in ipairs(t) do r[i] = k .. "=true" end return "{" .. table.concat(r, ",") .. "}" end
+      for _, b in ipairs(ns.sessionBlocked or {}) do
+        Print(L["  cette session : "] .. b.token:lower() .. " — " .. (b.where == "combat" and L["en combat"] or L["partout"]) ..
+          L[", déclencheur "] .. tostring(b.trigger or "?") .. " (" .. b.zone .. ", " .. b.t .. ")")
+      end
+      Print(L["à copier pour le développeur :"])
+      print("combat=" .. q(c) .. " partout=" .. q(a))
+    end
+  elseif cmd == "rapportauto" then
+    if name == "on" then s.autoReport = true
+    elseif name == "off" then s.autoReport = false
+    else s.autoReport = not s.autoReport end
+    Print(s.autoReport and L["rapports de bugs sauvegardés automatiquement à chaque déconnexion (dans le dossier SavedVariables)."]
+      or L["rapports de bugs automatiques désactivés (l'ancien rapport sera effacé à la déconnexion)."])
   elseif cmd == "jeu" and tonumber(name) then
     s.gameDelay = math.max(20, tonumber(name))
     Print(L["emotes du jeu : maximum une fois aux "] .. s.gameDelay .. " s.")
@@ -1494,7 +1646,7 @@ SlashCmdList["TRASHERWS"] = function(arg)
     Print(L["/tw reset : réinitialiser le contrat, les emotes, le jukebox ou tout l'addon"])
     Print(L["/tw e : ouvre le gestionnaire d'emotes · /tw j : ouvre le jukebox (aussi /jukebox si aucun autre addon l'utilise)"])
     Print(L["/tw emotes, /tw themes, /tw verif, /tw log, /tw reponse ID texte"])
-    Print(L["/tw kills, /tw banniere on|off|test, /tw bulles on|off, /tw sons, /tw jouer 416|kobold, /tw son on|off, /tw sondelai 20, /tw stream, /tw range 40, /tw jeu 60, /tw list, /tw on|off, /tw contrat, /tw debug, /tw rapport"])
+    Print(L["/tw kills, /tw banniere on|off|test, /tw bulles on|off, /tw sons, /tw jouer 416|kobold, /tw son on|off, /tw sondelai 20, /tw stream, /tw range 40, /tw jeu 60, /tw jeu bloquees, /tw rapportauto on|off, /tw list, /tw on|off, /tw contrat, /tw debug, /tw rapport"])
   end
 end
 
@@ -1525,6 +1677,64 @@ end)
 -- Chargement des données sauvegardées : on active le grimoire par perso.
 -- À la déconnexion, on retire le lien vers le grimoire du perso pour qu'il
 -- ne soit pas recopié dans les données du compte.
+-- ---------- Rapports de bug sauvegardés (opt-in) ----------
+-- Si le joueur accepte, un rapport est écrit à chaque déconnexion ou /reload
+-- dans WTF\Account\<COMPTE>\SavedVariables\TrasherWorldSafe.lua
+-- (champ ZZ_RAPPORT_BUGS). Rien n'est envoyé : le fichier reste sur son PC.
+StaticPopupDialogs["TWS_BUGREPORT"] = {
+  text = L["|cffff8800TrasherWorldSafe|r\n\nVeux-tu que TWS sauvegarde automatiquement un rapport de bugs à chaque déconnexion ?\n\nIl est écrit dans le fichier de sauvegarde de l'addon :\nWTF\\Account\\<TON_COMPTE>\\SavedVariables\\TrasherWorldSafe.lua\n\nIl contient seulement : la version, les actions bloquées par Blizzard et les emotes du jeu bloquées. Rien n'est envoyé, le fichier reste sur ton PC. Tu pourras l'envoyer au développeur si tu veux.\n\n(/tw rapportauto on|off pour changer d'avis)"],
+  button1 = L["Oui"],
+  button2 = L["Non"],
+  OnAccept = function()
+    S().autoReport = true
+    Print(L["rapports de bugs sauvegardés automatiquement (/tw rapportauto off pour arrêter)."])
+  end,
+  OnCancel = function(_, _, reason)
+    if reason == "clicked" then S().autoReport = false end
+  end,
+  timeout = 0, whileDead = true, hideOnEscape = false, preferredIndex = 3,
+}
+
+-- Demandé une seule fois, après le contrat (pour ne pas empiler les fenêtres)
+function ns.AskBugReport(tries)
+  local s = S()
+  if s.autoReport ~= nil then return end
+  tries = tries or 0
+  if not Active() or InCombatLockdown() then
+    if tries < 20 then C_Timer.After(30, function() ns.AskBugReport(tries + 1) end) end
+    return
+  end
+  StaticPopup_Show("TWS_BUGREPORT")
+end
+
+function ns.WriteBugReport()
+  local s = TWS_Settings
+  if not s then return end
+  if not s.autoReport then s.ZZ_RAPPORT_BUGS = nil return end
+  local function keys(t)
+    local r = {}
+    for k in pairs(t or {}) do r[#r + 1] = k:lower() end
+    table.sort(r)
+    return #r > 0 and table.concat(r, ", ") or "-"
+  end
+  local version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version") or "?"
+  local _, build, _, iface = GetBuildInfo()
+  local rep = {
+    "TWS " .. tostring(version) .. " / client " .. tostring(build) .. " (" .. tostring(iface) .. ") / " ..
+      tostring(GetLocale()) .. " / fin de session " .. date("%Y-%m-%d %H:%M") .. " (debut " .. stats.start .. ")",
+    "Emotes du jeu bloquees en combat : " .. keys(s.emoteBlockedCombat),
+    "Emotes du jeu bloquees partout : " .. keys(s.emoteBlockedAll),
+  }
+  for _, b in ipairs(ns.sessionBlocked or {}) do
+    rep[#rep + 1] = "  nouvelle : " .. b.token:lower() .. " (" .. b.where .. ", declencheur " ..
+      tostring(b.trigger or "?") .. ", " .. b.zone .. ", " .. b.t .. ")"
+  end
+  local errs = ns.sessionErrors or {}
+  rep[#rep + 1] = "Actions bloquees par Blizzard cette session : " .. #errs
+  for _, e in ipairs(errs) do rep[#rep + 1] = "  " .. e end
+  s.ZZ_RAPPORT_BUGS = rep
+end
+
 local svFrame = CreateFrame("Frame")
 svFrame:RegisterEvent("ADDON_LOADED")
 svFrame:RegisterEvent("PLAYER_LOGOUT")
@@ -1533,6 +1743,7 @@ svFrame:SetScript("OnEvent", function(_, event, name)
     svLoaded = true
     S()
   elseif event == "PLAYER_LOGOUT" and TWS_Settings then
+    if ns.WriteBugReport then ns.WriteBugReport() end
     TWS_Settings.lib, TWS_Settings.friends, TWS_Settings.pending, TWS_Settings.reconsent = nil, nil, nil, nil
   end
 end)

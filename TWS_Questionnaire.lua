@@ -201,6 +201,12 @@ ShowEnd = function()
     txt = txt .. L["|cffff4040Il faut au moins "] .. min .. L[" bonnes réponses pour débloquer les registres au-dessus de Vanilla.|r Tu peux recommencer quand tu veux (/tw questionnaire)."]
     qz.passed = false
   else
+    if sc == n and n > 0 then
+      S().quizPassed = time()
+      txt = txt .. L["|cff00ff00Sans faute !|r Le questionnaire ne reviendra plus chaque semaine."] .. "\n"
+    else
+      txt = txt .. L["Le questionnaire reviendra chaque semaine jusqu'à un sans-faute."] .. "\n"
+    end
     txt = txt .. (sc == n and L["Parfait, tu as l'œil."] or L["Les registres demandent un peu de pratique : en cas de doute, choisis toujours le registre le plus haut."]) ..
       L["\n\nChoisis maintenant le registre maximum des emotes que tu acceptes de voir."]
     qz.passed = true
@@ -276,7 +282,7 @@ function ns.OpenWitness(it)
   if not W then
     W = Window("TWSWitness", 530, 500)
     W.title:SetText(L["Vérification — quel est le registre de cette emote ?"])
-    Text(W, 24, -40, 480):SetText(L["La liste de mots pense que cette emote est mal étiquetée. Compare-la aux exemples et choisis son vrai registre de langue. Ça sert seulement aux avertissements, jamais à bloquer quelqu'un."])
+    Text(W, 24, -40, 480):SetText(L["La liste de mots pense que cette emote est mal étiquetée. Compare-la aux exemples et choisis son vrai registre de langue. Juge seulement l'étiquette, pas tes goûts : une emote peut te déplaire et être bien étiquetée. Ça sert seulement aux avertissements, jamais à bloquer quelqu'un."])
     W.emote = Text(W, 24, -80, 480, "GameFontNormal")
     W.tags = Text(W, 24, -104, 480)
     TierBlocks(W, -140, function(lvl)

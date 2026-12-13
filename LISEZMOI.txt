@@ -1,0 +1,53 @@
+TrasherWorldSafe (TWS) — gestionnaire d'emotes pour WoW Forever
+=================================================================
+
+C'EST QUOI
+- Tes attaques et certains moments du jeu (critique, level up, loot,
+  palier de métier...) peuvent déclencher des emotes, au hasard.
+- Emotes du jeu (/rire, /poulet, /lick...) : visibles par tout le monde.
+- Emotes custom : visibles UNIQUEMENT par tes contacts TWS (des joueurs
+  qui ont l'addon et qui ont accepté ton invitation), selon leur registre de langue.
+- Registres de langue : Vanilla (aucune emote custom : sons et emotes du jeu
+  seulement), Casual Vulgarity (custom sans vulgarité), Vulgar Warrior,
+  Dung Eater.
+- Limite : une emote aux 20 secondes, peu importe le reste.
+
+INSTALLATION
+1. Dézippe le dossier "TrasherWorldSafe" dans ton dossier AddOns
+   (le même que tes autres addons, dans le dossier de WoW Forever).
+2. Le dossier doit s'appeler exactement : TrasherWorldSafe
+3. Lance le jeu. Au premier lancement (puis aux 7 jours), lis et accepte
+   le contrat, fais le petit questionnaire sur les registres, puis choisis
+   ton registre de langue. Vanilla = sons, jukebox et emotes du jeu
+   seulement (ouvert à tous). Les emotes custom (Casual Vulgarity et plus)
+   et les contacts TWS demandent de déclarer avoir 18 ans ou plus (sur
+   l'honneur).
+
+DÉMARRAGE RAPIDE
+  /tw emotes  (/tw e) ouvre le gestionnaire (onglets Attaques, Jouets, Combat, Général)
+              (chaque personnage a ses propres emotes et ses propres
+              contacts TWS, comme une liste d'amis : on ajoute un perso)
+  /tw sons    (/tw j) ouvre le jukebox (aussi /jukebox, sauf si un
+              autre addon utilise déjà cette commande)
+  /tw contacts (/tw c) ta liste de contacts : inviter au groupe ou à la
+              guilde, retirer, voir les bloqués
+  /tw invite Nom      (/tw inv Nom) invite quelqu'un comme contact TWS
+  /tw invite groupe   (/tw inv gr) invite tous les joueurs TWS de ton groupe ou raid
+  /tw invite guilde   (/tw inv g) invite tous les joueurs TWS de ta guilde
+  /tw registre        change ton registre de langue
+  /tw stream          mode stream (plafonné à Casual Vulgarity) — retaper pour l'enlever
+  /tw list            ton registre, tes contacts, tes blocages
+  /tw leave Nom       retire un contact
+  /tw block Nom       bloque quelqu'un
+  /tw                 toutes les commandes
+  /tw reset           réinitialiser : contrat (refus par erreur), emotes,
+                      kills du jukebox, ou tout l'addon
+
+POUR LES TESTEURS
+1. Tape /tw debug  (vert = ça marche, orange = à surveiller, rouge = problème)
+2. Joue normalement, idéalement en groupe avec d'autres testeurs.
+3. À la fin, tape /tw rapport et envoie une capture d'écran.
+Si une ligne rouge apparaît, fais une capture aussi.
+
+Si l'addon est marqué "périmé" dans la liste des addons :
+coche "Charger les addons périmés".

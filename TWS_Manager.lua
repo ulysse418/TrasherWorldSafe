@@ -10,14 +10,16 @@ local S, Print, LEVELS, TIERS = ns.S, ns.Print, ns.LEVELS, ns.TIERS
 
 -- Du plus fréquent au plus rare ; « combat » à part : garantie à la
 -- première utilisation de chaque combat, puis plus rien jusqu'au prochain.
-local FREQS = { 3, 5, 10, 20, "combat" }
+local FREQS = { 5, 10, 20, 50, "combat" }
 local FREQ_NAMES = {
   [3] = L["1 fois sur 3 (souvent)"],
   [5] = L["1 fois sur 5"],
   [10] = L["1 fois sur 10"],
   [20] = L["1 fois sur 20 (rare)"],
+  [50] = L["1 fois sur 50 (très rare)"],
   combat = L["1 fois par combat"],
 }
+ns.OnRelocalize(function() ns.TrTable(FREQ_NAMES) end)
 local function FreqLabel(f) return FREQ_NAMES[f] or (L["1 fois sur "] .. tostring(f)) end
 
 local SPELL_ROWS, EMOTE_ROWS = 10, 6
@@ -373,8 +375,9 @@ local function BuildMain()
   M:SetScript("OnReceiveDrag", SpellFromCursor)
   M:HookScript("OnMouseUp", function() if GetCursorInfo() then SpellFromCursor() end end)
 
-  Label(M, L["Limites : 1 emote aux 20 s, tout confondu.\nEmotes du jeu : 1 aux 60 s (/tw jeu)."],
-    24, -398, "GameFontDisableSmall"):SetWidth(330)
+  Label(M, L["Le rythme, c'est le hasard des fréquences.\nChaque receveur filtre ce qu'il reçoit (Options)."],
+    24, -398, "GameFontDisableSmall"):SetWidth(250)
+  Btn(M, L["Boutons"], 90, 284, -396, function() ns.OpenEmoteButtons() end)
   Btn(M, "Jukebox", 90, 380, -396, function() ns.OpenJukebox() end)
 end
 
@@ -383,6 +386,7 @@ local RefreshEditor
 
 -- Trois boutons de registre (une emote custom n'est jamais Vanilla)
 local LEVEL_SHORT = { [0] = "Vanilla", [1] = "Casual", [2] = L["Vulgar W."], [3] = L["Dung Eater"] }
+ns.OnRelocalize(function() ns.TrTable(LEVEL_SHORT) end)
 local LEVEL_COLOR = { [0] = "ffffff", [1] = "33ff33", [2] = "ffaa00", [3] = "ff3333" }
 local function SetLevel(l)
   curLevel = l
@@ -416,6 +420,7 @@ end
 -- groupe, ou tous tes contacts proches (par défaut)
 local VIS = { "moi", "groupe", "contacts" }
 local VIS_NAMES = { moi = L["Moi seul (rien ne part)"], groupe = L["Visible : contacts du groupe"], contacts = L["Visible : mes contacts"] }
+ns.OnRelocalize(function() ns.TrTable(VIS_NAMES) end)
 local VIS_SHORT = { moi = "moi", groupe = "groupe", contacts = "contacts" }
 local visDrop, visList
 local function SetVis(v)
@@ -480,6 +485,7 @@ local function SaveForm()
 end
 
 RefreshEditor = function()
+  if ns.RefreshEmoteButtons then ns.RefreshEmoteButtons() end
   local entry = current and S().lib[current]
   if not entry then E:Hide() return end
   E.title:SetText(L["Emotes de : |cffffffff"] .. Display(current) .. "|r")
@@ -498,7 +504,7 @@ RefreshEditor = function()
       if e.sound then txt = txt .. L[" |cff66ccff(son)|r"] end
       local mark = (idx == editIdx) and L["|cff00ff00> |r"] or ""
       local tag = TIERS[math.max(tonumber(e.level) or 3, 1)].short ..
-        " · " .. ShortFreq(e.freq or entry.freq or 20) ..
+        " · " .. (current == "@bouton" and L["bouton"] or ShortFreq(e.freq or entry.freq or 20)) ..
         ((e.vis and VIS_SHORT[e.vis]) and (" · " .. VIS_SHORT[e.vis]) or "")
       row.text:SetText(mark .. "|cffffd100" .. idx .. ". [" .. tag .. "]|r " .. txt)
       row:Show()
@@ -561,7 +567,7 @@ local function BuildEditor()
   ebTrash = EB(E, 390, 18, -306, 200)
   Label(E, L["Emote du jeu, visible par tous (rire, lick... les emotes animées ne partent pas en combat) :"], 22, -368, "GameFontHighlightSmall")
   ebEmote = EB(E, 110, 18, -382, 20)
-  Label(E, L["Fréquence :"], 22, -346, "GameFontHighlightSmall")
+  local freqLbl = Label(E, L["Fréquence :"], 22, -346, "GameFontHighlightSmall")
   -- Bouton qui ouvre la liste des choix, un sous l'autre
   freqDrop = Btn(E, "", 160, 90, -342, function()
     if visList then visList:Hide() end
@@ -595,6 +601,8 @@ local function BuildEditor()
     end)
   end
   E:HookScript("OnHide", function() freqList:Hide() end)
+  -- Emotes « bouton seulement » : lancées à chaque clic, pas de fréquence
+  E.freqWidgets = { freqLbl, freqDrop }
 
   -- Menu déroulant de visibilité, même principe
   visDrop = Btn(E, "", 172, 254, -342, function()
@@ -677,6 +685,7 @@ OpenEditor = function(spell)
   local entry = S().lib[spell]
   for _, e in ipairs(entry.list) do e.freq = e.freq or entry.freq or 20 end
   E:Show()
+  for _, w in ipairs(E.freqWidgets or {}) do if spell == "@bouton" then w:Hide() else w:Show() end end
   ClearForm()
   if ns.Streaming() then Print(L["|cffff4040mode stream actif|r : les textes au-dessus de Casual Vulgarity sont masqués dans la liste. Elles ne peuvent pas être ouvertes avant la fin du stream."]) end
   RefreshEditor()
@@ -686,6 +695,12 @@ end
 function ns.RefreshManager()
   if M and M:IsShown() then RefreshSpells() end
   if E and E:IsShown() then RefreshEditor() end
+end
+
+-- Ouvre l'éditeur sur une clé (ex. "@bouton" depuis la fenêtre des boutons)
+function ns.OpenEmoteEditor(key)
+  if not M then BuildMain() end
+  OpenEditor(key)
 end
 
 function ns.OpenManager()

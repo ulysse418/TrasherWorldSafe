@@ -64,6 +64,9 @@ local function GuildInvite(name)
   Print(L["invitation de guilde envoyée à "] .. name .. ".")
 end
 
+ns.OnRelocalize(function()
+  ns.TrTable(StaticPopupDialogs.TWS_REMOVE_CONTACT, { text = true, button1 = true, button2 = true })
+end)
 StaticPopupDialogs["TWS_REMOVE_CONTACT"] = {
   text = L["Retirer %s de tes contacts TWS ?\n\nVous ne verrez plus les emotes custom de l'autre. Il faudra vous réinviter."],
   button1 = L["Retirer"], button2 = L["Annuler"],

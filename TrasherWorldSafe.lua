@@ -20,10 +20,12 @@ for i = 0, 3 do LEVELS[i] = TIERS[i].name end
 
 local CONTRACT_VERSION = 5   -- v5 : contrat revu, Vanilla = aucune custom, déclaration 18+
 local CONTRACT_DAYS    = 7   -- le contrat (et le questionnaire) reviennent aux 7 jours
-local MIN_DELAY        = 20  -- délai minimum entre deux emotes (addon non modifié)
+local MIN_DELAY        = 1   -- délai technique : évite les doublons et la limite des messages d'addon
+                             -- (le rythme, c'est le hasard des fréquences ; le filtre est chez le receveur)
 local CHANCE           = 20  -- pour les anciennes macros Em()
 local PUBLIC_DELAY     = 300 -- public : une fois aux 5 minutes
-local SPAM_WINDOW      = 10  -- 2 emotes de la même personne en moins de 10 s = spam
+local ABUSE_WINDOW, ABUSE_MAX = 30, 12  -- plus de 12 emotes en 30 s d'une même personne = abus (sourdine 5 min)
+local RX_SPAM_DELAY    = 20  -- option anti-spam du receveur : 1 emote aux 20 s par joueur
 local INVITE_MAX       = 3
 local INVITE_WINDOW    = 600
 local LOG_DAYS         = 30  -- logs et avertissements gardés 30 jours
@@ -63,7 +65,7 @@ CONTRACT_EN = CONTRACT_EN:gsub("%(vX%)", "(v" .. CONTRACT_VERSION .. ")")
 
 local me
 local last, lastPublic, lastGame = 0, -PUBLIC_DELAY, -3600
-local lastFrom, lastShownFrom, invites = {}, {}, {}
+local lastFrom, lastShownFrom, lastShownAt, invites = {}, {}, {}, {}
 local idCounter = 0
 
 -- ---------- Réglages ----------
@@ -134,6 +136,10 @@ local LOG_STYLE = {
   err  = { "ff3333", L["[ERREUR]"] },
   info = { "999999", "" },
 }
+ns.OnRelocalize(function()
+  LOG_STYLE.err[2] = ns.Tr(LOG_STYLE.err[2])
+  ns.TrTable(StaticPopupDialogs.TWS_BUGREPORT, { text = true, button1 = true, button2 = true })
+end)
 local stats = { fired = {}, sent = 0, received = 0, refused = 0, blocked = 0, start = date("%H:%M") }
 ns.stats = stats
 local errShown = {}
@@ -169,7 +175,7 @@ local function Send(msg, name)
     stats.sent = stats.sent + 1
   end
 end
-local function Fr() return GetLocale() == "frFR" end
+local function Fr() return ns.IsFr() end
 local function Tag(l) return LEVELS[tonumber(l) or 3] or "?" end
 
 local function Questionnaired() return S().tier ~= nil end
@@ -662,7 +668,7 @@ function ns.ShareSound(sound, groupOnly)
 end
 
 -- doEmote / doSound : false pour sauter cette partie (chacune a sa propre limite)
-local function Fire(e, doEmote, doSound)
+local function Fire(e, doEmote, doSound, noGame)
   local now = GetTime()
   if doEmote == nil then doEmote = true end
   if doSound == nil then doSound = true end
@@ -738,11 +744,11 @@ local function Fire(e, doEmote, doSound)
   if sound then ns.ShareSound(sound, e.vis == "groupe") end
 
   -- Emotes du jeu (/rire, /poulet, /lick...) : visibles par tous, contenu
-  -- connu et inoffensif. Leur propre limite, plus courte (60 s par défaut).
+  -- connu et inoffensif.
   -- « Moi seul » s'applique à toute l'action : l'emote du jeu, publique par
   -- nature, ne part pas non plus
-  local token = doEmote and e.vis ~= "moi" and ns.ResolveEmote(e.emote) or nil
-  if doEmote and e.vis ~= "moi" and e.emote and e.emote ~= "" and not token then
+  local token = doEmote and not noGame and e.vis ~= "moi" and ns.ResolveEmote(e.emote) or nil
+  if doEmote and not noGame and e.vis ~= "moi" and e.emote and e.emote ~= "" and not token then
     Log("err", L["emote du jeu inconnue : « "] .. e.emote .. L[" ». Vérifie-la dans /tw emotes."], "emote_" .. e.emote)
   end
   -- Certaines emotes du jeu (celles avec animation, comme /rire) sont bloquées
@@ -758,16 +764,12 @@ local function Fire(e, doEmote, doSound)
       (inCombat and L[" en combat"] or "") .. ".")
     token = nil
   end
-  if token then
-    local gd = S().gameDelay or 60
-    if now - lastGame >= gd then
-      lastGame = now
-      ns.lastEmoteTry = { token = token, t = GetTime(), combat = inCombat, trigger = ns.fireLabel }
-      DoEmote(token)
-    else
-      Log("info", L["emote du jeu retenue (limite de "] .. gd .. L[" s, encore "] ..
-        math.ceil(gd - (now - lastGame)) .. " s)")
-    end
+  -- Plus de limite chez l'envoyeur : chaque receveur filtre (option cochée
+  -- par défaut, 1 emote du jeu aux 60 s par joueur). Seul le délai technique reste.
+  if token and now - lastGame >= MIN_DELAY then
+    lastGame = now
+    ns.lastEmoteTry = { token = token, t = GetTime(), combat = inCombat, trigger = ns.fireLabel }
+    DoEmote(token)
   end
 
   -- Plus de texte public custom : trop de risques de drama.
@@ -881,7 +883,9 @@ ns.Roll, ns.Rarity = Roll, Rarity
 -- Deux limites indépendantes : les emotes (texte + emote du jeu) et les sons.
 -- Un son qui part ne bloque pas une emote, et l'inverse.
 local lastSound = -1000
-local function SoundDelay() return math.max(10, S().soundDelay or 20) end
+-- Limite des sons REÇUS des joueurs hors contacts, si l'option est cochée
+local function SoundDelay() return math.max(10, S().soundDelay or 60) end
+local function RxLimit() return S().rxLimit ~= false end
 
 local function Trigger(key, label)
   local entry = S().lib[key]
@@ -889,10 +893,10 @@ local function Trigger(key, label)
   if not entry or not entry.list or #entry.list == 0 then return end
   local now = GetTime()
   local canEmote = now - last >= MIN_DELAY
-  local canSound = now - lastSound >= SoundDelay()
+  local canSound = now - lastSound >= MIN_DELAY
   if not canEmote and not canSound then
     Debug(label .. L[" : emotes et sons en attente (encore "] .. math.ceil(MIN_DELAY - (now - last)) ..
-      " s / " .. math.ceil(SoundDelay() - (now - lastSound)) .. " s)")
+      " s / " .. math.ceil(MIN_DELAY - (now - lastSound)) .. " s)")
     return
   end
   local idx = Roll(entry, key, usedCombat)
@@ -969,11 +973,26 @@ local function OnEmote(k, sender, id, lvl, inst, x, y, text, sound)
   -- emotes en moins de 10 s viennent d'un addon modifié, même si ton registre
   -- ou ton option les masque. Dans ce cas, la pause se fait en silence (tu n'as
   -- rien vu, pas besoin d'un message qui parle de spam invisible).
-  if lastFrom[k] and now - lastFrom[k] < SPAM_WINDOW then
+  -- Abus : c'est le RYTHME d'envoi qui compte, pas ce que tu affiches. Le hasard
+  -- des fréquences ne dépasse pas ce seuil en jeu normal ; au-delà, c'est un
+  -- addon modifié ou une macro qui spamme : sourdine 5 min (en silence si tu
+  -- n'as rien vu).
+  local hist = lastFrom[k]
+  if type(hist) ~= "table" then hist = {} lastFrom[k] = hist end
+  local kept = {}
+  for _, t in ipairs(hist) do if now - t < ABUSE_WINDOW then kept[#kept + 1] = t end end
+  kept[#kept + 1] = now
+  lastFrom[k] = kept
+  if #kept > ABUSE_MAX and not s.noAutoMute then
+    lastFrom[k] = nil
     Block(k, name, true, not (shown or lastShownFrom[k]))
     return
   end
-  lastFrom[k] = now
+  -- Option du receveur (décochée par défaut) : 1 emote aux 20 s par joueur
+  if s.rxAntiSpam and shown and lastShownAt[k] and now - lastShownAt[k] < RX_SPAM_DELAY then
+    shown = false
+  end
+  if shown then lastShownAt[k] = now end
   lastShownFrom[k] = shown
 
   if s.reconsent[k] then s.reconsent[k] = nil; ConsentWhisper(sender) end
@@ -1008,8 +1027,12 @@ local function OnSound(msg, sender)
   if not Active() then return end
   if Short(sender) == me or s.block[k] or Muted(k) or s.soundOff then return end
   local now = GetTime()
-  -- Un son par joueur aux 10 s : ignore les doublons (groupe + guilde) et le spam
-  if lastSoundFrom[k] and now - lastSoundFrom[k] < 10 then return end
+  -- Doublons (même son reçu par le groupe ET la guilde) : 2 s. Option du
+  -- receveur (cochée par défaut) : les joueurs qui ne sont PAS tes contacts TWS
+  -- (inconnus en capitale, groupe, guilde) sont limités à 1 son aux 60 s.
+  -- Tes contacts, eux, ne sont jamais limités.
+  local wait = (RxLimit() and not s.friends[k]) and SoundDelay() or 2
+  if lastSoundFrom[k] and now - lastSoundFrom[k] < wait then return end
   local id, inst, x, y = msg:match("^SND|(%-?%d+)|(.-)|(.-)|(.-)$")
   if not id then return end
   if not InRange(inst, x, y) then return end
@@ -1365,7 +1388,7 @@ SlashCmdList["TRASHERWS"] = function(arg)
   -- Commandes en anglais
   local EN_CMD = { sounds = "sons", level = "registre", report = "rapport", reply = "reponse",
     quiz = "questionnaire", game = "jeu", sound = "son", bubbles = "bulles", banner = "banniere",
-    check = "verif", sounddelay = "sondelai", play = "jouer", info = "infos", autoreport = "rapportauto" }
+    check = "verif", sounddelay = "sondelai", play = "jouer", info = "infos", autoreport = "rapportauto", language = "langue", lang = "langue", limit = "limite", buttons = "boutons" }
   cmd = EN_CMD[cmd] or cmd
   if cmd == "reset" then
     local r = rest:lower()
@@ -1435,6 +1458,49 @@ SlashCmdList["TRASHERWS"] = function(arg)
     if ns.OpenJukebox then ns.OpenJukebox() end
   elseif cmd == "kills" then
     if ns.PrintKills then ns.PrintKills() end
+  elseif cmd == "limite" then
+    if name == "on" then s.rxLimit = nil elseif name == "off" then s.rxLimit = false
+    else s.rxLimit = (s.rxLimit == false) and nil or false end
+    Print(RxLimit() and (L["sons des joueurs hors contacts limités : 1 aux "] .. SoundDelay() .. L[" s par joueur. Tes contacts TWS ne sont pas limités."])
+      or L["sons des joueurs hors contacts : aucune limite."])
+  elseif cmd == "automute" then
+    if name == "on" then s.noAutoMute = nil elseif name == "off" then s.noAutoMute = true
+    else s.noAutoMute = not s.noAutoMute or nil end
+    Print(s.noAutoMute and L["sourdine automatique désactivée : aucun contact n'est coupé automatiquement, même en cas d'abus."]
+      or L["sourdine automatique activée : un contact qui envoie plus de 12 emotes en 30 s est coupé 5 minutes."])
+  elseif cmd == "antispam" then
+    if name == "on" then s.rxAntiSpam = true elseif name == "off" then s.rxAntiSpam = nil
+    else s.rxAntiSpam = not s.rxAntiSpam or nil end
+    Print(s.rxAntiSpam and L["anti-spam activé : au plus 1 emote custom aux 20 s par joueur s'affiche chez toi."]
+      or L["anti-spam désactivé : toutes les emotes custom de tes contacts s'affichent."])
+  elseif cmd == "emote" and name ~= "" then
+    -- Lancée par un bouton de macro : l'emote précise, sans tirage au hasard.
+    -- L'emote du jeu est dans la macro elle-même (un vrai clic : elle passe
+    -- même en combat), donc l'addon ne la relance pas.
+    local e, label = ns.FindEmoteByUid and ns.FindEmoteByUid(name)
+    if not e then Print(L["emote introuvable (supprimée ?). Refais le bouton dans /tw boutons."]) return end
+    local now = GetTime()
+    if now - last < MIN_DELAY then return end
+    last = now
+    local hasSound = tonumber(e.sound) ~= nil
+    if hasSound then lastSound = now end
+    ns.fireLabel = label
+    Fire(e, true, hasSound, true)
+    ns.fireLabel = nil
+  elseif cmd == "boutons" then
+    if ns.OpenEmoteButtons then ns.OpenEmoteButtons() end
+  elseif cmd == "langue" then
+    if name == "en" or name == "fr" then s.lang = name
+    elseif name == "auto" then s.lang = nil
+    else s.lang = ns.IsFr() and "en" or "fr" end
+    -- Les fenêtres déjà construites gardent leur langue : il faut recharger
+    if ReloadUI then ReloadUI() end
+  elseif cmd == "minimap" then
+    if name == "on" then s.hideMinimap = nil
+    elseif name == "off" then s.hideMinimap = true
+    else s.hideMinimap = not s.hideMinimap or nil end
+    if ns.RefreshMinimap then ns.RefreshMinimap() end
+    Print(s.hideMinimap and L["bouton de la minicarte caché (/tw minimap on pour le remettre)."] or L["bouton de la minicarte affiché."])
   elseif cmd == "bulles" and (name == "on" or name == "off") then
     s.noBubbles = (name == "off")
     Print(s.noBubbles and L["bulles TWS désactivées (le texte reste dans le chat)."] or
@@ -1527,15 +1593,12 @@ SlashCmdList["TRASHERWS"] = function(arg)
       return
     end
     local now = GetTime()
-    if now - lastSound < SoundDelay() then
-      Print(L["sons en attente : encore "] .. math.ceil(SoundDelay() - (now - lastSound)) .. " s.")
-      return
-    end
+    if now - lastSound < MIN_DELAY then return end
     lastSound = now
     ns.ShareSound(id)
   elseif cmd == "sondelai" and tonumber(name) then
     s.soundDelay = math.max(10, tonumber(name))
-    Print(L["sons : maximum un aux "] .. s.soundDelay .. L[" s (séparé des emotes)."])
+    Print(L["sons des joueurs hors contacts : maximum un aux "] .. s.soundDelay .. L[" s par joueur (si la limite est cochée)."])
   elseif cmd == "jeu" and name == "on" then
     s.gameEmoteOff, s.emoteBlockedCombat, s.emoteBlockedAll = nil, nil, nil
     Print(L["TWS oublie les emotes du jeu bloquées et va toutes les réessayer."])
@@ -1569,9 +1632,6 @@ SlashCmdList["TRASHERWS"] = function(arg)
     else s.autoReport = not s.autoReport end
     Print(s.autoReport and L["rapports de bugs sauvegardés automatiquement à chaque déconnexion (dans le dossier SavedVariables)."]
       or L["rapports de bugs automatiques désactivés (l'ancien rapport sera effacé à la déconnexion)."])
-  elseif cmd == "jeu" and tonumber(name) then
-    s.gameDelay = math.max(20, tonumber(name))
-    Print(L["emotes du jeu : maximum une fois aux "] .. s.gameDelay .. " s.")
   elseif cmd == "stream" then
     s.stream = not s.stream
     if s.stream then
@@ -1646,7 +1706,7 @@ SlashCmdList["TRASHERWS"] = function(arg)
     Print(L["/tw reset : réinitialiser le contrat, les emotes, le jukebox ou tout l'addon"])
     Print(L["/tw e : ouvre le gestionnaire d'emotes · /tw j : ouvre le jukebox (aussi /jukebox si aucun autre addon l'utilise)"])
     Print(L["/tw emotes, /tw themes, /tw verif, /tw log, /tw reponse ID texte"])
-    Print(L["/tw kills, /tw banniere on|off|test, /tw bulles on|off, /tw sons, /tw jouer 416|kobold, /tw son on|off, /tw sondelai 20, /tw stream, /tw range 40, /tw jeu 60, /tw jeu bloquees, /tw rapportauto on|off, /tw list, /tw on|off, /tw contrat, /tw debug, /tw rapport"])
+    Print(L["/tw kills, /tw banniere on|off|test, /tw bulles on|off, /tw sons, /tw jouer 416|kobold, /tw son on|off, /tw boutons, /tw limite on|off, /tw antispam on|off, /tw automute on|off, /tw sondelai 60, /tw stream, /tw range 40, /tw jeu bloquees, /tw rapportauto on|off, /tw minimap on|off, /tw langue en|fr|auto, /tw list, /tw on|off, /tw contrat, /tw debug, /tw rapport"])
   end
 end
 
@@ -1742,6 +1802,7 @@ svFrame:SetScript("OnEvent", function(_, event, name)
   if event == "ADDON_LOADED" and name == ADDON then
     svLoaded = true
     S()
+    ns.Relocalize()
   elseif event == "PLAYER_LOGOUT" and TWS_Settings then
     if ns.WriteBugReport then ns.WriteBugReport() end
     TWS_Settings.lib, TWS_Settings.friends, TWS_Settings.pending, TWS_Settings.reconsent = nil, nil, nil, nil

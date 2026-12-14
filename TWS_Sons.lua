@@ -81,6 +81,7 @@ ns.CREATURES = {
 
 local S, Print = ns.S, ns.Print
 local MINE = L["Mes sons"]
+ns.OnRelocalize(function() MINE = ns.Tr(MINE) end)
 
 -- Libellé d'une voix traduit (« Fâché 3 » -> « Annoyed 3 »)
 local function VL(label)

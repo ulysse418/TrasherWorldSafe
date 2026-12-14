@@ -1,7 +1,8 @@
 ## Interface: 16001
 ## Title: TrasherWorldSafe
+## IconTexture: Interface\AddOns\TrasherWorldSafe\Media\TWS_Logo
 ## Notes: Gestionnaire d'emotes liées aux attaques. Emotes custom en canal privé entre joueurs consentants.
-## Version: 14.3
+## Version: 14.7
 ## SavedVariables: TWS_Settings
 ## SavedVariablesPerCharacter: TWS_Char
 TWS_Locale.lua
@@ -16,4 +17,6 @@ TWS_Bulles.lua
 TWS_Questionnaire.lua
 TWS_Manager.lua
 TWS_Contacts.lua
+TWS_EmoteBoutons.lua
 TWS_Options.lua
+TWS_Minimap.lua

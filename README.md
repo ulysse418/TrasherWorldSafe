@@ -48,6 +48,8 @@ Les contacts et les emotes sont **par personnage**, comme une liste d'amis.
 
 Active `/tw debug`, reproduis le problème, puis envoie une capture d'écran des messages rouges (et le résultat de `/tw rapport`) au développeur.
 
+Fait avec l'aide de claude AI
+
 ---
 
 # English
@@ -87,3 +89,5 @@ Contacts and emotes are **per character**, like a friends list.
 ## Reporting a problem
 
 Turn on `/tw debug`, reproduce the problem, then send a screenshot of the red messages (and the result of `/tw report`) to the developer.
+
+Made with the help of Claude AI

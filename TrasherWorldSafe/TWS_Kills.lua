@@ -27,6 +27,9 @@ ns.KILL_TIERS = {
   { kills = 350, name = L["Honoré"],   color = "40a0ff" },
   { kills = 750, name = L["Exalté"],   color = "c060ff" },
 }
+ns.OnRelocalize(function()
+  for _, t in ipairs(ns.KILL_TIERS) do t.name = ns.Tr(t.name) end
+end)
 
 -- Palier actuel, palier suivant, progression dans le palier
 function ns.KillTier(count)

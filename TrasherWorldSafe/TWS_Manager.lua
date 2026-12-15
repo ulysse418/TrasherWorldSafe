@@ -10,14 +10,16 @@ local S, Print, LEVELS, TIERS = ns.S, ns.Print, ns.LEVELS, ns.TIERS
 
 -- Du plus fréquent au plus rare ; « combat » à part : garantie à la
 -- première utilisation de chaque combat, puis plus rien jusqu'au prochain.
-local FREQS = { 3, 5, 10, 20, "combat" }
+local FREQS = { 5, 10, 20, 50, "combat" }
 local FREQ_NAMES = {
   [3] = L["1 fois sur 3 (souvent)"],
   [5] = L["1 fois sur 5"],
   [10] = L["1 fois sur 10"],
   [20] = L["1 fois sur 20 (rare)"],
+  [50] = L["1 fois sur 50 (très rare)"],
   combat = L["1 fois par combat"],
 }
+ns.OnRelocalize(function() ns.TrTable(FREQ_NAMES) end)
 local function FreqLabel(f) return FREQ_NAMES[f] or (L["1 fois sur "] .. tostring(f)) end
 
 local SPELL_ROWS, EMOTE_ROWS = 10, 6
@@ -26,10 +28,11 @@ local spellRows, emoteRows = {}, {}
 local spellPage, emotePage = 1, 1
 local current                    -- attaque ouverte dans la fenêtre 2
 local editIdx                    -- emote en modification (nil = nouvelle)
-local curLevel, curFreq, curVis = 3, nil, "contacts"
+local curLevel, curFreq, curVis, curStyle = 3, nil, "contacts", "emote"
 local curSound
 local lvlBtns = {}
-local addBox, ebTrash, ebEmote, soundBtn, counter, editTitle
+local addBox, ebBox, styleBtns, soundBtn, counter, editTitle
+local SetStyle, LoadForEdit
 
 -- ---------- Outils ----------
 local function Backdrop(f)
@@ -123,7 +126,10 @@ local function TabKeys()
   if curTab == "attaques" then return SortedSpells(false) end
   if curTab == "jouets" then return SortedSpells(true) end
   local t = {}
-  for _, ev in ipairs(ns.EVENTS[curTab]) do t[#t + 1] = ev.key end
+  for _, ev in ipairs(ns.EVENTS[curTab] or {}) do
+    -- « Bouton seulement » a son propre onglet (TWSmacro)
+    if ev.key ~= "@bouton" then t[#t + 1] = ev.key end
+  end
   return t
 end
 
@@ -132,6 +138,20 @@ local RefreshSpells, OpenEditor
 
 RefreshSpells = function()
   if not M then return end
+  local isMacro = curTab == "macro"
+  for _, w in ipairs(M.spellWidgets or {}) do if isMacro then w:Hide() else w:Show() end end
+  if M.macroPanel then
+    if isMacro then M.macroPanel:Show() if ns.RefreshEmoteButtons then ns.RefreshEmoteButtons() end
+    else M.macroPanel:Hide() end
+  end
+  if isMacro then
+    for _, row in ipairs(spellRows) do row:Hide() end
+    for _, w in ipairs(M.addWidgets) do w:Hide() end
+    for tab, b in pairs(M.tabs) do
+      b:SetText((tab == curTab and "> " or "") .. b.label .. (tab == curTab and " <" or ""))
+    end
+    return
+  end
   local list = TabKeys()
   local pages = math.max(1, math.ceil(#list / SPELL_ROWS))
   if spellPage > pages then spellPage = pages end
@@ -321,8 +341,8 @@ local function BuildMain()
   M.title:SetText(L["TrasherWorldSafe — Gestionnaire d'emotes"])
 
   M.tabs = {}
-  for i, t in ipairs({ { "attaques", L["Attaques"] }, { "jouets", L["Jouets"] }, { "combat", L["Combat"] }, { "general", L["Général"] } }) do
-    local b = Btn(M, t[2], 106, 20 + (i - 1) * 113, -38, function()
+  for i, t in ipairs({ { "attaques", L["Attaques"] }, { "jouets", L["Jouets"] }, { "combat", L["Combat"] }, { "general", L["Général"] }, { "macro", "TWSmacro" } }) do
+    local b = Btn(M, t[2], 86, 20 + (i - 1) * 90, -38, function()
       curTab = t[1]
       spellPage = 1
       RefreshSpells()
@@ -330,8 +350,7 @@ local function BuildMain()
     b.label = t[2]
     M.tabs[t[1]] = b
   end
-  Label(M, L["Déclencheur"], 24, -66)
-  Label(M, L["Emotes · fréquence"], 150, -66)
+  M.spellWidgets = { Label(M, L["Déclencheur"], 24, -66), Label(M, L["Emotes · fréquence"], 150, -66) }
 
   for i = 1, SPELL_ROWS do
     local row = CreateFrame("Frame", nil, M)
@@ -356,9 +375,12 @@ local function BuildMain()
     spellRows[i] = row
   end
 
-  Btn(M, "<", 30, 20, -318, function() spellPage = math.max(1, spellPage - 1) RefreshSpells() end)
+  local prev = Btn(M, "<", 30, 20, -318, function() spellPage = math.max(1, spellPage - 1) RefreshSpells() end)
   M.pageText = Label(M, "", 60, -323, "GameFontHighlightSmall")
-  Btn(M, ">", 30, 440, -318, function() spellPage = spellPage + 1 RefreshSpells() end)
+  local nextB = Btn(M, ">", 30, 440, -318, function() spellPage = spellPage + 1 RefreshSpells() end)
+  table.insert(M.spellWidgets, prev)
+  table.insert(M.spellWidgets, nextB)
+  table.insert(M.spellWidgets, M.pageText)
 
   local addLabel = Label(M, L["Ajouter une attaque (écris son nom, ou glisse-la dans la fenêtre) :"], 24, -348, "GameFontHighlightSmall")
   addBox = EB(M, 250, 18, -364, 60)
@@ -373,8 +395,13 @@ local function BuildMain()
   M:SetScript("OnReceiveDrag", SpellFromCursor)
   M:HookScript("OnMouseUp", function() if GetCursorInfo() then SpellFromCursor() end end)
 
-  Label(M, L["Limites : 1 emote aux 20 s, tout confondu.\nEmotes du jeu : 1 aux 60 s (/tw jeu)."],
-    24, -398, "GameFontDisableSmall"):SetWidth(330)
+  Label(M, L["Le rythme, c'est le hasard des fréquences.\nChaque receveur filtre ce qu'il reçoit (Options)."],
+    24, -398, "GameFontDisableSmall"):SetWidth(250)
+  -- Onglet TWSmacro : les emotes de bouton, dans la même fenêtre
+  if ns.BuildMacroPanel then
+    M.macroPanel = ns.BuildMacroPanel(M)
+    M.macroPanel:Hide()
+  end
   Btn(M, "Jukebox", 90, 380, -396, function() ns.OpenJukebox() end)
 end
 
@@ -383,6 +410,7 @@ local RefreshEditor
 
 -- Trois boutons de registre (une emote custom n'est jamais Vanilla)
 local LEVEL_SHORT = { [0] = "Vanilla", [1] = "Casual", [2] = L["Vulgar W."], [3] = L["Dung Eater"] }
+ns.OnRelocalize(function() ns.TrTable(LEVEL_SHORT) end)
 local LEVEL_COLOR = { [0] = "ffffff", [1] = "33ff33", [2] = "ffaa00", [3] = "ff3333" }
 local function SetLevel(l)
   curLevel = l
@@ -416,6 +444,7 @@ end
 -- groupe, ou tous tes contacts proches (par défaut)
 local VIS = { "moi", "groupe", "contacts" }
 local VIS_NAMES = { moi = L["Moi seul (rien ne part)"], groupe = L["Visible : contacts du groupe"], contacts = L["Visible : mes contacts"] }
+ns.OnRelocalize(function() ns.TrTable(VIS_NAMES) end)
 local VIS_SHORT = { moi = "moi", groupe = "groupe", contacts = "contacts" }
 local visDrop, visList
 local function SetVis(v)
@@ -433,10 +462,18 @@ local function SetSound(id)
   soundBtn:SetText(curSound and (L["Son : "] .. (snd and snd.name or ("#" .. curSound))) or L["Choisir un son (jukebox)"])
 end
 
+SetStyle = function(st)
+  curStyle = (st == "say" or st == "yell") and st or "emote"
+  for k, b in pairs(styleBtns or {}) do
+    if k == curStyle then b:SetText("|cff00ff00" .. b.label .. "|r") b:LockHighlight()
+    else b:SetText("|cff888888" .. b.label .. "|r") b:UnlockHighlight() end
+  end
+end
+
 local function ClearForm()
   editIdx = nil
-  ebTrash:SetText("")
-  ebEmote:SetText("")
+  ebBox:SetText("")
+  SetStyle("emote")
   SetSound(nil)
   SetLevel(3)   -- par défaut le plus haut : une emote oubliée reste cachée aux autres
   SetFreq(nil)
@@ -444,22 +481,73 @@ local function ClearForm()
   editTitle:SetText(L["Nouvelle emote"])
 end
 
+-- Une seule boîte : une ligne qui commence par « / » = emote du jeu (une
+-- seule), toutes les autres lignes = le texte custom (réunies sur une ligne).
+-- Le style (emote, parler, crier) vient des boutons, pas du texte.
+local function ParseBox()
+  local game, texts, err = nil, {}, nil
+  for raw in (ebBox:GetText() .. "\n"):gmatch("([^\n]*)\n") do
+    local line = raw:match("^%s*(.-)%s*$")
+    if line ~= "" then
+      local cmd, rest = line:match("^/(%S+)%s*(.*)$")
+      if cmd then
+        local st = ns.Style("/" .. cmd)
+        local lc = cmd:lower()
+        if lc == "e" or lc == "me" or lc == "emote" then st = "emote_cmd" end
+        if st == "emote_cmd" then
+          -- « /e texte » : le style Emote, en privé (jamais un vrai /e public)
+          SetStyle("emote")
+          if rest ~= "" then texts[#texts + 1] = rest end
+        elseif st ~= "emote" then
+          -- Ancienne habitude « /crie texte » : devient le style Crier
+          SetStyle(st)
+          if rest ~= "" then texts[#texts + 1] = rest end
+        elseif rest ~= "" then
+          err = err or (L["« /"] .. cmd .. " " .. rest .. L[" » : une ligne qui commence par / doit être une emote du jeu seule (ex. /rire). Mets ton texte sur une autre ligne."])
+        elseif game then
+          err = err or L["une seule emote du jeu par emote (sinon plusieurs emotes publiques partent d'un coup)."]
+        elseif not ns.ResolveEmote(cmd) then
+          err = err or (L["« /"] .. cmd .. L[" » n'est pas une emote du jeu. Pour parler ou crier, utilise les boutons Parler / Crier."])
+        else
+          game = cmd:lower()
+        end
+      else
+        texts[#texts + 1] = line
+      end
+    end
+  end
+  local text = table.concat(texts, " ")
+  if text ~= "" and curStyle ~= "emote" then text = ns.STYLE_PREFIX[curStyle] .. text end
+  return text, game or "", err
+end
+
+-- Remet une emote enregistrée dans la boîte (style -> boutons)
+local function FillBox(e)
+  local st, body = ns.Style(e.trash or "")
+  SetStyle(st)
+  local lines = {}
+  if e.emote and e.emote ~= "" then lines[#lines + 1] = "/" .. e.emote:gsub("^/", "") end
+  if body and body ~= "" then lines[#lines + 1] = body end
+  ebBox:SetText(table.concat(lines, "\n"))
+end
+
 local function FormEmote()
-  local token = ebEmote:GetText():match("^%s*/?(.-)%s*$") or ""
+  local text, game, err = ParseBox()
   return {
-    trash = ebTrash:GetText(),
-    emote = token:lower(),
+    trash = text,
+    emote = game,
     sound = curSound,
     level = curLevel,
     freq = curFreq,
     vis = (curVis ~= "contacts") and curVis or nil,
-  }
+  }, err
 end
 
 local function SaveForm()
   local entry = current and S().lib[current]
   if not entry then return end
-  local e = FormEmote()
+  local e, err = FormEmote()
+  if err then Print("|cffff3333" .. err .. "|r") return end
   if e.trash == "" and e.emote == "" and not e.sound then
     Print(L["l'emote est vide."])
     return
@@ -480,6 +568,7 @@ local function SaveForm()
 end
 
 RefreshEditor = function()
+  if ns.RefreshEmoteButtons then ns.RefreshEmoteButtons() end
   local entry = current and S().lib[current]
   if not entry then E:Hide() return end
   E.title:SetText(L["Emotes de : |cffffffff"] .. Display(current) .. "|r")
@@ -498,7 +587,7 @@ RefreshEditor = function()
       if e.sound then txt = txt .. L[" |cff66ccff(son)|r"] end
       local mark = (idx == editIdx) and L["|cff00ff00> |r"] or ""
       local tag = TIERS[math.max(tonumber(e.level) or 3, 1)].short ..
-        " · " .. ShortFreq(e.freq or entry.freq or 20) ..
+        " · " .. (current == "@bouton" and L["bouton"] or ShortFreq(e.freq or entry.freq or 20)) ..
         ((e.vis and VIS_SHORT[e.vis]) and (" · " .. VIS_SHORT[e.vis]) or "")
       row.text:SetText(mark .. "|cffffd100" .. idx .. ". [" .. tag .. "]|r " .. txt)
       row:Show()
@@ -527,22 +616,7 @@ local function BuildEditor()
     row.text:SetPoint("LEFT", 2, 0)
     row.text:SetWidth(286)
     row.text:SetJustifyH("LEFT")
-    Btn(row, L["Modifier"], 70, 290, 0, function()
-      local e = S().lib[current].list[row.idx]
-      if ns.Streaming() and (tonumber(e.level) or 3) > 1 and e.trash and e.trash ~= "" then
-        Print(L["mode stream : impossible d'ouvrir une emote au-dessus de Casual Vulgarity (son texte s'afficherait à l'écran)."])
-        return
-      end
-      editIdx = row.idx
-      ebTrash:SetText(e.trash or "")
-      ebEmote:SetText(e.emote or "")
-      SetSound(e.sound)
-      SetLevel(math.max(tonumber(e.level) or 3, 1))
-      SetFreq(e.freq)
-      SetVis(e.vis)
-      editTitle:SetText(L["Modifier l'emote "] .. row.idx)
-      RefreshEditor()
-    end)
+    Btn(row, L["Modifier"], 70, 290, 0, function() LoadForEdit(row.idx) end)
     Btn(row, "X", 26, 364, 0, function()
       table.remove(S().lib[current].list, row.idx)
       if editIdx then ClearForm() end
@@ -551,19 +625,59 @@ local function BuildEditor()
     end)
     emoteRows[i] = row
   end
+  LoadForEdit = function(idx)
+      local e = S().lib[current].list[idx]
+      if not e then return end
+      if ns.Streaming() and (tonumber(e.level) or 3) > 1 and e.trash and e.trash ~= "" then
+        Print(L["mode stream : impossible d'ouvrir une emote au-dessus de Casual Vulgarity (son texte s'afficherait à l'écran)."])
+        return
+      end
+      editIdx = idx
+      FillBox(e)
+      SetSound(e.sound)
+      SetLevel(math.max(tonumber(e.level) or 3, 1))
+      SetFreq(e.freq)
+      SetVis(e.vis)
+      editTitle:SetText(L["Modifier l'emote "] .. idx)
+      RefreshEditor()
+  end
   Btn(E, "<", 30, 20, -240, function() emotePage = math.max(1, emotePage - 1) RefreshEditor() end)
   Btn(E, ">", 30, 390, -240, function() emotePage = emotePage + 1 RefreshEditor() end)
 
   -- Formulaire
   editTitle = Label(E, L["Nouvelle emote"], 22, -272, "GameFontNormal")
   Label(E, L["Pour changer une emote existante : clique « Modifier » sur sa ligne."], 60, -246, "GameFontDisableSmall")
-  Label(E, L["Emote custom, visible par tes contacts TWS (commence par /crie ou /dire pour la bulle) :"], 22, -292, "GameFontHighlightSmall")
-  ebTrash = EB(E, 390, 18, -306, 200)
-  Label(E, L["Emote du jeu, visible par tous (optionnel : rire, lick, poulet... pas /crie) :"], 22, -368, "GameFontHighlightSmall")
-  ebEmote = EB(E, 110, 18, -382, 20)
-  Label(E, L["Fréquence :"], 22, -346, "GameFontHighlightSmall")
+  Label(E, L["Texte pour tes contacts TWS. Une ligne « /rire » = emote du jeu, visible par tous :"], 22, -292, "GameFontHighlightSmall")
+  -- Boîte sur plusieurs lignes (avec ascenseur si le modèle existe)
+  local ok, sf = pcall(CreateFrame, "ScrollFrame", nil, E, "InputScrollFrameTemplate")
+  if ok and sf and type(sf.EditBox) == "table" then
+    sf:SetSize(384, 40)
+    sf:SetPoint("TOPLEFT", 26, -310)
+    ebBox = sf.EditBox
+    ebBox:SetWidth(370)
+    if sf.CharCount then sf.CharCount:Hide() end
+  else
+    ebBox = EB(E, 390, 18, -306, 230)
+  end
+  ebBox:SetMultiLine(true)
+  ebBox:SetMaxLetters(230)
+  ebBox:SetAutoFocus(false)
+  ebBox:SetFontObject(ChatFontNormal)
+  ebBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+
+  -- Style du texte custom : comme une emote, comme si ton perso parlait ou criait
+  Label(E, L["Style :"], 22, -358, "GameFontHighlightSmall")
+  styleBtns = {}
+  for i, st in ipairs({ { "emote", L["Emote"] }, { "say", L["Parler"] }, { "yell", L["Crier"] } }) do
+    local b = Btn(E, st[2], 76, 70 + (i - 1) * 80, -354, function() SetStyle(st[1]) end)
+    b.label = st[2]
+    styleBtns[st[1]] = b
+  end
+  SetStyle("emote")
+
+  local freqLbl = Label(E, L["Fréquence :"], 22, -384, "GameFontHighlightSmall")
   -- Bouton qui ouvre la liste des choix, un sous l'autre
-  freqDrop = Btn(E, "", 160, 90, -342, function()
+  freqDrop = Btn(E, "", 160, 90, -380, function()
     if visList then visList:Hide() end
     if freqList:IsShown() then freqList:Hide() else freqList:Show() end
   end)
@@ -595,9 +709,11 @@ local function BuildEditor()
     end)
   end
   E:HookScript("OnHide", function() freqList:Hide() end)
+  -- Emotes « bouton seulement » : lancées à chaque clic, pas de fréquence
+  E.freqWidgets = { freqLbl, freqDrop }
 
   -- Menu déroulant de visibilité, même principe
-  visDrop = Btn(E, "", 172, 254, -342, function()
+  visDrop = Btn(E, "", 172, 254, -380, function()
     freqList:Hide()
     if visList:IsShown() then visList:Hide() else visList:Show() end
   end)
@@ -658,13 +774,21 @@ local function BuildEditor()
   Btn(E, L["Écouter"], 70, 348, -452, function() if curSound then pcall(PlaySound, curSound, "SFX") end end)
 
   counter = Label(E, "", 22, -480, "GameFontDisableSmall")
-  ebTrash:SetScript("OnTextChanged", function(self)
-    counter:SetText(#self:GetText() .. L[" / 200  ·  %t = nom de la cible (PNJ)  ·  /crie ou /dire au début = cri ou parole"])
-  end)
+  local function Count()
+    local text = ParseBox()
+    local links = select(2, text:gsub("{[%w:]+}", ""))
+    counter:SetText(#text .. " / 200" .. (links > 0 and (L["  (+~90 par lien d'arme)"]) or "") ..
+      L["  ·  %t = cible (PNJ)  ·  {arme} {maingauche} {arme:mod}"])
+  end
+  ebBox:SetScript("OnTextChanged", Count)
 
   Btn(E, L["Nouvelle"], 100, 20, -500, ClearForm)
   Btn(E, L["Sauvegarder"], 120, 126, -500, SaveForm)
-  Btn(E, L["Tester (aperçu)"], 130, 252, -500, function() ns.Preview(FormEmote()) end)
+  Btn(E, L["Tester (aperçu)"], 130, 252, -500, function()
+    local e, err = FormEmote()
+    if err then Print("|cffff3333" .. err .. "|r") return end
+    ns.Preview(e)
+  end)
 end
 
 OpenEditor = function(spell)
@@ -677,6 +801,7 @@ OpenEditor = function(spell)
   local entry = S().lib[spell]
   for _, e in ipairs(entry.list) do e.freq = e.freq or entry.freq or 20 end
   E:Show()
+  for _, w in ipairs(E.freqWidgets or {}) do if spell == "@bouton" then w:Hide() else w:Show() end end
   ClearForm()
   if ns.Streaming() then Print(L["|cffff4040mode stream actif|r : les textes au-dessus de Casual Vulgarity sont masqués dans la liste. Elles ne peuvent pas être ouvertes avant la fin du stream."]) end
   RefreshEditor()
@@ -686,6 +811,31 @@ end
 function ns.RefreshManager()
   if M and M:IsShown() then RefreshSpells() end
   if E and E:IsShown() then RefreshEditor() end
+end
+
+-- Ouvre l'éditeur sur une clé (ex. "@bouton" depuis la fenêtre des boutons)
+function ns.OpenEmoteEditor(key, e)
+  if not M then BuildMain() end
+  if not M:IsShown() then M:Show() end
+  OpenEditor(key)
+  -- Ouvrir directement une emote précise (bouton « Modifier » de TWSmacro)
+  if e and current then
+    for i, x in ipairs(S().lib[current].list) do
+      if x == e then
+        emotePage = math.ceil(i / EMOTE_ROWS)
+        LoadForEdit(i)
+        break
+      end
+    end
+  end
+end
+
+-- Ouvre la fenêtre principale directement sur un onglet (ex. "macro")
+function ns.OpenManagerTab(tab)
+  if not M then BuildMain() end
+  curTab, spellPage = tab, 1
+  M:Show()
+  RefreshSpells()
 end
 
 function ns.OpenManager()

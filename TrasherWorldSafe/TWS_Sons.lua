@@ -81,6 +81,7 @@ ns.CREATURES = {
 
 local S, Print = ns.S, ns.Print
 local MINE = L["Mes sons"]
+ns.OnRelocalize(function() MINE = ns.Tr(MINE) end)
 
 -- Libellé d'une voix traduit (« Fâché 3 » -> « Annoyed 3 »)
 local function VL(label)
@@ -224,9 +225,19 @@ function ns.KnownSound(id)
   return id and Index()[id] or nil
 end
 
+-- Garde-fou : le même son n'est jamais joué deux fois en moins de 2 s chez
+-- toi, quelle que soit la cause (deux déclencheurs sur le même sort, copie
+-- reçue par un autre canal...). Un AUTRE son passe tout de suite.
+local lastPlayed = {}
 function ns.PlayTWSSound(id)
   id = tonumber(id)
   if not id or S().soundOff then return end
+  local now = GetTime()
+  if lastPlayed[id] and now - lastPlayed[id] < 2 then
+    if ns.Debug then ns.Debug(L["son #"] .. id .. L[" ignoré : déjà joué il y a moins de 2 s"], "warn") end
+    return
+  end
+  lastPlayed[id] = now
   if id < 0 then
     pcall(PlaySoundFile, -id, "SFX")   -- voix : fichier du jeu
   else

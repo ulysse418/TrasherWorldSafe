@@ -6,6 +6,78 @@
 local ADDON, ns = ...
 
 local EN = {
+  ["Texte pour tes contacts TWS. Une ligne « /rire » = emote du jeu, visible par tous :"] = "Text for your TWS contacts. A « /laugh » line = game emote, seen by everyone:",
+  ["Style :"] = "Style:",
+  ["Emote"] = "Emote",
+  ["Parler"] = "Say",
+  ["Crier"] = "Yell",
+  ["« /"] = "« /",
+  [" » : une ligne qui commence par / doit être une emote du jeu seule (ex. /rire). Mets ton texte sur une autre ligne."] = " »: a line starting with / must be a game emote alone (e.g. /laugh). Put your text on another line.",
+  ["une seule emote du jeu par emote (sinon plusieurs emotes publiques partent d'un coup)."] = "only one game emote per emote (otherwise several public emotes fire at once).",
+  [" » n'est pas une emote du jeu. Pour parler ou crier, utilise les boutons Parler / Crier."] = " » is not a game emote. To say or yell, use the Say / Yell buttons.",
+  ["  (+~90 par lien d'arme)"] = "  (+~90 per weapon link)",
+  ["  ·  %t = cible (PNJ)  ·  {arme} {maingauche} {arme:mod}"] = "  ·  %t = target (NPC)  ·  {weapon} {offhand} {weapon:mod}",
+  ["ses mains nues"] = "bare hands",
+  [" ignoré : déjà joué il y a moins de 2 s"] = " skipped: already played less than 2 s ago",
+  ["Sourdine automatique en cas d'abus (plus de 12 emotes en 30 s)"] = "Automatic mute on abuse (more than 12 emotes in 30 s)",
+  ["sourdine automatique désactivée : aucun contact n'est coupé automatiquement, même en cas d'abus."] = "automatic mute off: no contact is muted automatically, even on abuse.",
+  ["sourdine automatique activée : un contact qui envoie plus de 12 emotes en 30 s est coupé 5 minutes."] = "automatic mute on: a contact sending more than 12 emotes in 30 s is muted for 5 minutes.",
+  ["Limiter les sons des joueurs hors contacts TWS (1 aux 60 s par joueur)"] = "Limit sounds from players outside your TWS contacts (1 per 60 s per player)",
+  ["sons des joueurs hors contacts limités : 1 aux "] = "sounds from non-contacts limited: 1 per ",
+  [" s par joueur. Tes contacts TWS ne sont pas limités."] = " s per player. Your TWS contacts are not limited.",
+  ["sons des joueurs hors contacts : aucune limite."] = "sounds from non-contacts: no limit.",
+  ["sons des joueurs hors contacts : maximum un aux "] = "sounds from non-contacts: max one per ",
+  ["Veux-tu supprimer cette emote « %s » ?"] = "Do you want to delete this emote « %s »?",
+  ["Supprimer"] = "Delete",
+  ["impossible en combat (Blizzard bloque la suppression des macros)."] = "not possible in combat (Blizzard blocks deleting macros).",
+  ["pas de bouton"] = "no button",
+  ["Clique pour prendre le bouton et le poser sur une barre."] = "Click to pick up the button and place it on a bar.",
+  ["Tes emotes de bouton : elles partent à chaque clic, sans fréquence. L'emote du jeu part avec la macro, même en combat."] = "Your button emotes: they fire on every click, no frequency. The game emote is sent by the macro, even in combat.",
+  ["Aucune emote de bouton pour l'instant : clique « Nouvelle emote »."] = "No button emotes yet: click « New emote ».",
+  ["bouton"] = "button",
+  ["Bouton seulement (aucun déclencheur)"] = "Button only (no trigger)",
+  ["1 fois sur 50 (très rare)"] = "1 time in 50 (very rare)",
+  ["Le rythme, c'est le hasard des fréquences.\nChaque receveur filtre ce qu'il reçoit (Options)."] = "The pace is set by chance (frequencies).\nEach receiver filters what they get (Options).",
+  ["Boutons"] = "Buttons",
+  ["Boutons d'emote"] = "Emote buttons",
+  ["Anti-spam : 1 emote custom aux 20 s par joueur"] = "Anti-spam: 1 custom emote per 20 s per player",
+  ["Choisis une emote de ton grimoire pour en faire un bouton. L'emote du jeu part avec la macro, même en combat."] = "Pick an emote from your library to make a button. The game emote is sent by the macro, even in combat.",
+  ["Rechercher :"] = "Search:",
+  ["Tester"] = "Test",
+  ["(vide)"] = "(empty)",
+  ["Aucune emote. Crée-en dans /tw emotes (onglet Général : « Bouton seulement » pour des emotes sans déclencheur)."] = "No emotes. Create some in /tw emotes (General tab: « Button only » for emotes with no trigger).",
+  ["emote introuvable (supprimée ?). Refais le bouton dans /tw boutons."] = "emote not found (deleted?). Remake the button in /tw buttons.",
+  ["anti-spam activé : au plus 1 emote custom aux 20 s par joueur s'affiche chez toi."] = "anti-spam on: at most 1 custom emote per 20 s per player is shown to you.",
+  ["anti-spam désactivé : toutes les emotes custom de tes contacts s'affichent."] = "anti-spam off: all custom emotes from your contacts are shown.",
+  [" s par joueur (si la limite est cochée)."] = " s per player (if the limit is checked).",
+  ["Clic gauche : emotes"] = "Left-click: emotes",
+  ["Clic droit : jukebox"] = "Right-click: jukebox",
+  ["Maj+clic : contacts"] = "Shift-click: contacts",
+  ["Glisser : déplacer"] = "Drag: move",
+  ["bouton de la minicarte caché (/tw minimap on pour le remettre)."] = "minimap button hidden (/tw minimap on to bring it back).",
+  ["bouton de la minicarte affiché."] = "minimap button shown.",
+  ["Bouton autour de la minicarte"] = "Minimap button",
+  ["|cffff8800TrasherWorldSafe|r\n\nVeux-tu que TWS sauvegarde automatiquement un rapport de bugs à chaque déconnexion ?\n\nIl est écrit dans le fichier de sauvegarde de l'addon :\nWTF\\Account\\<TON_COMPTE>\\SavedVariables\\TrasherWorldSafe.lua\n\nIl contient seulement : la version, les actions bloquées par Blizzard et les emotes du jeu bloquées. Rien n'est envoyé, le fichier reste sur ton PC. Tu pourras l'envoyer au développeur si tu veux.\n\n(/tw rapportauto on|off pour changer d'avis)"] = "|cffff8800TrasherWorldSafe|r\n\nDo you want TWS to automatically save a bug report every time you log out?\n\nIt is written to the addon's save file:\nWTF\\Account\\<YOUR_ACCOUNT>\\SavedVariables\\TrasherWorldSafe.lua\n\nIt only contains: the version, actions blocked by Blizzard and blocked game emotes. Nothing is sent, the file stays on your PC. You can send it to the developer if you want.\n\n(/tw autoreport on|off to change your mind)",
+  ["rapports de bugs sauvegardés automatiquement (/tw rapportauto off pour arrêter)."] = "bug reports saved automatically (/tw autoreport off to stop).",
+  ["rapports de bugs sauvegardés automatiquement à chaque déconnexion (dans le dossier SavedVariables)."] = "bug reports saved automatically at every logout (in the SavedVariables folder).",
+  ["rapports de bugs automatiques désactivés (l'ancien rapport sera effacé à la déconnexion)."] = "automatic bug reports disabled (the old report will be erased at logout).",
+  ["  cette session : "] = "  this session: ",
+  ["partout"] = "everywhere",
+  [", déclencheur "] = ", trigger ",
+  ["aucune emote du jeu bloquée apprise pour l'instant."] = "no blocked game emote learned yet.",
+  ["bloquées en combat ("] = "blocked in combat (",
+  ["bloquées partout ("] = "blocked everywhere (",
+  ["à copier pour le développeur :"] = "to copy for the developer:",
+  ["TWS oublie les emotes du jeu bloquées et va toutes les réessayer."] = "TWS forgets the blocked game emotes and will try them all again.",
+  ["emote du jeu « "] = "game emote « ",
+  [" » non lancée : Blizzard la bloque"] = " » not sent: Blizzard blocks it",
+  [" en combat"] = " in combat",
+  ["|cffffd100L'emote du jeu « "] = "|cffffd100The game emote « ",
+  [" » est bloquée par Blizzard en combat : TWS ne l'essaiera plus en combat. Pour réagir à une esquive, utilise plutôt un son (ex. le rire de ta race dans le jukebox).|r"] = " » is blocked by Blizzard in combat: TWS won't try it in combat anymore. To react to a dodge, use a sound instead (e.g. your race's laugh in the jukebox).|r",
+  [" » est bloquée par Blizzard même hors combat : TWS ne l'essaiera plus. Mets-la directement dans ta macro.|r"] = " » is blocked by Blizzard even out of combat: TWS won't try it anymore. Put it directly in your macro.|r",
+  ["emote du jeu non lancée : Blizzard l'interdit aux addons en combat (mets-la dans ta macro)."] = "game emote not sent: Blizzard forbids addons from doing it in combat (put it in your macro).",
+  ["|cffffd100Blizzard bloque les emotes du jeu lancées par un addon. TWS arrête de les lancer. Pour un /rire avec ton attaque, ajoute-le directement dans ta macro. (/tw jeu on pour réessayer)|r"] = "|cffffd100Blizzard blocks game emotes started by an addon. TWS stops sending them. For a /laugh with your attack, add it directly to your macro. (/tw game on to try again)|r",
+  ["TWS va réessayer de lancer les emotes du jeu (hors combat)."] = "TWS will try sending game emotes again (out of combat).",
   ["Moi seul (rien ne part)"] = "Only me (nothing sent)",
   ["|cffff80ff*** Tous les sons du jukebox sont débloqués. Tricheur. ***|r"] = "|cffff80ff*** All jukebox sounds unlocked. Cheater. ***|r",
   ["|cffff80ffSons remis aux paliers normaux. Retour à la chasse !|r"] = "|cffff80ffSounds back to normal tiers. Back to the hunt!|r",
@@ -164,7 +236,6 @@ local EN = {
   ["Jet"] = "Roll",
   ["Configurer"] = "Configure",
   ["Ajouter"] = "Add",
-  ["Limites : 1 emote aux 20 s, tout confondu.\nEmotes du jeu : 1 aux 60 s (/tw jeu)."] = "Limits: 1 emote every 20 s, all combined.\nGame emotes: 1 every 60 s (/tw game).",
   ["Visible : moi seul"] = "Visible: only me",
   ["Visible : contacts du groupe"] = "Visible: group contacts",
   ["Visible : mes contacts"] = "Visible: my contacts",
@@ -185,7 +256,7 @@ local EN = {
   ["Modifier l'emote "] = "Edit emote ",
   ["Pour changer une emote existante : clique « Modifier » sur sa ligne."] = "To change an existing emote: click « Edit » on its line.",
   ["Emote custom, visible par tes contacts TWS (commence par /crie ou /dire pour la bulle) :"] = "Custom emote, seen by your TWS contacts (start with /yell or /say for the bubble):",
-  ["Emote du jeu, visible par tous (optionnel : rire, lick, poulet... pas /crie) :"] = "Game emote, seen by everyone (optional: laugh, lick, chicken... not /yell):",
+  ["Emote du jeu, visible par tous (rire, lick... les emotes animées ne partent pas en combat) :"] = "Game emote, seen by everyone (laugh, lick... animated emotes don't work in combat):",
   ["Fréquence :"] = "Frequency:",
   ["Registre :"] = "Level:",
   ["Son du jeu (entendu par tous les joueurs TWS autour, optionnel) :"] = "Game sound (heard by all TWS players around, optional):",
@@ -467,7 +538,7 @@ local EN = {
   ["/tw reset : réinitialiser le contrat, les emotes, le jukebox ou tout l'addon"] = "/tw reset: reset the terms, emotes, jukebox or the whole addon",
   ["/tw e : ouvre le gestionnaire d'emotes · /tw j : ouvre le jukebox (aussi /jukebox si aucun autre addon l'utilise)"] = "/tw e: opens the emote manager · /tw j: opens the jukebox (also /jukebox if no other addon uses it)",
   ["/tw emotes, /tw themes, /tw verif, /tw log, /tw reponse ID texte"] = "/tw emotes, /tw level, /tw check, /tw log, /tw reply ID text",
-  ["/tw kills, /tw banniere on|off|test, /tw bulles on|off, /tw sons, /tw jouer 416|kobold, /tw son on|off, /tw sondelai 20, /tw stream, /tw range 40, /tw jeu 60, /tw list, /tw on|off, /tw contrat, /tw debug, /tw rapport"] = "/tw kills, /tw banner on|off|test, /tw bubbles on|off, /tw sounds, /tw play 416|kobold, /tw sound on|off, /tw sounddelay 20, /tw stream, /tw range 40, /tw game 60, /tw list, /tw on|off, /tw terms, /tw debug, /tw report",
+  ["/tw kills, /tw banniere on|off|test, /tw bulles on|off, /tw sons, /tw jouer 416|kobold, /tw son on|off, /tw boutons, /tw limite on|off, /tw antispam on|off, /tw automute on|off, /tw sondelai 60, /tw stream, /tw range 40, /tw jeu bloquees, /tw rapportauto on|off, /tw minimap on|off, /tw langue en|fr|auto, /tw list, /tw on|off, /tw contrat, /tw debug, /tw rapport"] = "/tw kills, /tw banner on|off|test, /tw bubbles on|off, /tw sounds, /tw play 416|kobold, /tw sound on|off, /tw buttons, /tw limit on|off, /tw antispam on|off, /tw automute on|off, /tw sounddelay 60, /tw stream, /tw range 40, /tw game blocked, /tw autoreport on|off, /tw minimap on|off, /tw language en|fr|auto, /tw list, /tw on|off, /tw terms, /tw debug, /tw report",
   ["/jukebox est déjà utilisé par un autre addon : utilise /tw j."] = "/jukebox is already used by another addon: use /tw j.",
   ["Huran (quilboar)"] = "Quilboar",
   ["Centaure"] = "Centaur",
@@ -562,9 +633,55 @@ local EN = {
   ["baisse ses pantalons et commence à faire l'hélicobite en disparaissant."] = "drops his pants and starts doing the Helicodick while vanishing.",
 }
 
+-- Langue : celle du client, sauf si le joueur en force une (/tw langue en|fr|auto,
+-- pratique pour faire des captures d'écran dans l'autre langue).
 local isFrench = (GetLocale and GetLocale() == "frFR")
+local function Fr()
+  local l = TWS_Settings and TWS_Settings.lang
+  if l == "en" then return false elseif l == "fr" then return true end
+  return isFrench
+end
+ns.IsFr = Fr
+ns.IsFrench = isFrench
 ns.L = setmetatable({}, { __index = function(_, k)
-  if not isFrench and EN[k] then return EN[k] end
+  if not Fr() and EN[k] then return EN[k] end
   return k
 end })
-ns.IsFrench = isFrench
+
+-- Les fichiers se chargent AVANT la sauvegarde : les textes créés au chargement
+-- sont donc dans la langue du client. Si une autre langue est forcée, on les
+-- retraduit une fois la sauvegarde chargée.
+local REV = {}
+for k, v in pairs(EN) do REV[v] = k end
+function ns.Tr(v)
+  if type(v) ~= "string" then return v end
+  if Fr() then return REV[v] or v end
+  return EN[v] or v
+end
+function ns.TrTable(t, fields)
+  for k, v in pairs(t) do
+    if type(v) == "string" and (not fields or fields[k]) then t[k] = ns.Tr(v) end
+  end
+end
+function ns.TrFrame(f)
+  if not f then return end
+  for _, r in ipairs({ f:GetRegions() }) do
+    if r.GetText and r.SetText then
+      local tx = r:GetText()
+      if type(tx) == "string" then r:SetText(ns.Tr(tx)) end
+    end
+  end
+  for _, c in ipairs({ f:GetChildren() }) do
+    if c.GetText and c.SetText and c:GetObjectType() == "Button" then
+      local tx = c:GetText()
+      if type(tx) == "string" then c:SetText(ns.Tr(tx)) end
+    end
+    ns.TrFrame(c)
+  end
+end
+local relocs = {}
+function ns.OnRelocalize(fn) relocs[#relocs + 1] = fn end
+function ns.Relocalize()
+  if Fr() == isFrench then return end
+  for _, fn in ipairs(relocs) do pcall(fn) end
+end

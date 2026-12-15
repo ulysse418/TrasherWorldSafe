@@ -4,7 +4,7 @@ local L = ns.L
 local S, Print, LEVELS = ns.S, ns.Print, ns.LEVELS
 local TIERS, EXAMPLES = ns.TIERS, ns.EXAMPLES
 
-local function Fr() return GetLocale() == "frFR" end
+local function Fr() return ns.IsFr() end
 
 local function Window(name, w, h)
   local f = CreateFrame("Frame", name, UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
@@ -80,6 +80,9 @@ local function MarkQ()
 end
 
 -- Les registres crus passent derrière une déclaration 18+ (sur l'honneur)
+ns.OnRelocalize(function()
+  ns.TrTable(StaticPopupDialogs.TWS_ADULT, { button1 = true, button2 = true })
+end)
 StaticPopupDialogs["TWS_ADULT"] = {
   text = "%s",
   button1 = L["Je déclare avoir 18 ans ou plus"],

@@ -40,6 +40,7 @@ ns.EVENTS = {
     { key = "@prof_150",  label = L["Métier : palier 150 (Expert)"] },
     { key = "@prof_225",  label = L["Métier : palier 225 (Artisan)"] },
     { key = "@prof_300",  label = L["Métier : palier 300 (Maître)"] },
+    { key = "@bouton",    label = L["Bouton seulement (aucun déclencheur)"] },
   },
 }
 
@@ -47,6 +48,11 @@ local LABEL = {}
 for _, group in pairs(ns.EVENTS) do
   for _, ev in ipairs(group) do LABEL[ev.key] = ev.label end
 end
+ns.OnRelocalize(function()
+  for _, group in pairs(ns.EVENTS) do
+    for _, ev in ipairs(group) do ev.label = ns.Tr(ev.label) LABEL[ev.key] = ev.label end
+  end
+end)
 function ns.EventLabel(key) return LABEL[key] end
 
 local function Fire(key) ns.Trigger(key, LABEL[key]) end
